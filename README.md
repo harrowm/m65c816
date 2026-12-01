@@ -16,7 +16,8 @@ A cycle-accurate WDC 65C816 and 65C802 core for emulators, in Rust. The sequel t
 * **Tested against the SingleStepTests 65816 suite**: 5.08 million cases covering all
   256 opcodes in emulation and native mode, checking registers, memory, every cycle's
   address and value, and the VDA, VPA, VPB, RWB and MLB pins. Also Bruce Clark's decimal
-  test, and hand-written tests for reset, IRQ, NMI, `BRK`, `WAI`, `STP`, `RDY`, block
+  test, the `gilyon/snes-tests` `cputest` ROM (4,900 tests of every opcode and addressing mode,
+  run on a tiny SNES host), and hand-written tests for reset, IRQ, NMI, `BRK`, `WAI`, `STP`, `RDY`, block
   moves and interrupts, and the 65C802.
 * **`no_std`**, no `unsafe`, no required dependencies. Optional `serde` saves and restores
   a CPU.
@@ -102,9 +103,14 @@ the WDC datasheet and the ares core, and are marked as such here.
   (`idle_write_locked`).
 * The 65C802's differences beyond the address pins (no ABORT, no VPB, ...) are not
   modelled.
+* **`(dp,X)` in emulation mode with DL not zero**: the `cputest` ROM (and ares) say the
+  pointer's high byte is read one byte above the low byte *within the page*: with
+  D=$011A, X=$EE and `lda ($F7,X)` the low byte is read at $02FF and the high byte at $0200.
+  The SingleStep data has it at $0300. We follow the ROM, and `tests/single_step.rs` skips
+  the data's cases where the two differ (the pointer's low byte at an address ending in $FF).
 * The SingleStep README does not say how its data was made. It disagrees with the
-  datasheet in one place we know of (the DBR point above); where we found no
-  disagreement we followed the data.
+  datasheet in one place (the DBR point above) and with the ROM in the one above; where we
+  found no disagreement we followed the data.
 
 ## Features
 

@@ -4,7 +4,7 @@
 #   testdata/65816/        SingleStepTests/65816 (MIT): per-opcode JSON, cycle by cycle (~2.7 GB)
 #   testdata/amb5l_ca65/   ca65 port of Klaus Dormann's / Bruce Clark's decimal test (we build the
 #                          65816 form; needs `brew install cc65`)
-#   testdata/snes-tests/   gilyon/snes-tests (MIT): SNES CPU test ROM sources and generated tests
+#   testdata/snes-tests/   gilyon/snes-tests (MIT): SNES CPU test ROM; we build cputest-full.sfc
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p testdata
@@ -24,4 +24,14 @@ else
     echo "NOTE: ca65 not found (brew install cc65); decimal test will be skipped"
 fi
 clone https://github.com/gilyon/snes-tests.git testdata/snes-tests
+# Build the full 65816 test ROM (needs Python 3 and ca65/ld65). The label file tells
+# tests/snes_cputest.rs where `success` and `fail` are.
+if command -v ca65 >/dev/null && command -v ld65 >/dev/null; then
+    (cd testdata/snes-tests/cputest &&
+        python3 -I make_cpu_tests.py &&
+        ca65 main.asm -o cputest-full.o &&
+        ld65 -C lorom.cfg -o cputest-full.sfc cputest-full.o -Ln cputest-full.lbl)
+else
+    echo "NOTE: ca65 not found (brew install cc65); the SNES cputest ROM will be skipped"
+fi
 echo "Test data ready in testdata/"

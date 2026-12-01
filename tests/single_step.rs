@@ -107,9 +107,33 @@ fn is_block_move(opcode: u8) -> bool {
     opcode == 0x44 || opcode == 0x54
 }
 
+/// Cases where the SingleStepTests data and the `cputest` ROM (and ares) disagree,
+/// and we follow the ROM: `(dp,X)` in emulation mode with DL not zero, when the
+/// pointer's low byte is at an address ending in $FF. The ROM says the high byte
+/// is read from the same page ($xx00); the data says from the next ($xy00).
+fn known_disagreement(opcode: u8, initial: &State) -> bool {
+    let is_dp_x_indirect = matches!(
+        opcode,
+        0x01 | 0x21 | 0x41 | 0x61 | 0x81 | 0xA1 | 0xC1 | 0xE1
+    );
+    if !is_dp_x_indirect || initial.e == 0 || initial.d & 0xFF == 0 {
+        return false;
+    }
+    let operand_address = u32::from(initial.pbr) << 16 | u32::from(initial.pc.wrapping_add(1));
+    let dp = initial
+        .ram
+        .iter()
+        .find(|&&(a, _)| a == operand_address)
+        .map_or(0, |&(_, v)| u16::from(v));
+    initial.d.wrapping_add(dp).wrapping_add(initial.x) & 0xFF == 0xFF
+}
+
 /// Run one test case; `Err` describes the first difference found.
 fn run_case(bus: &mut RecordingBus, opcode: u8, case: &TestCase) -> Result<(), String> {
     let initial = &case.initial;
+    if known_disagreement(opcode, initial) {
+        return Ok(());
+    }
     for &(addr, value) in &initial.ram {
         bus.memory[addr as usize] = value;
     }

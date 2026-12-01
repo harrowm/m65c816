@@ -28,7 +28,9 @@ decisions (section 9) and `README.md` for what is unsettled.
   `idle_operand`), after the opcode show PC; `(d),y`/`a,x` page-fix cycle shows the address
   with the old high byte; `(sr),y`'s second idle shows the last pointer byte; JSL's idle
   shows the previous push address; `WDM` is an idle cycle, not an operand read; the
-  `(dp,X)` pointer in emulation mode needs no page-wrap special case.
+  `(dp,X)` pointer in emulation mode with DL != 0 wraps its high byte within the page
+  (`Ea::PageWrap`): the cputest ROM requires it and the SingleStep data disagrees, so
+  `tests/single_step.rs` skips those cases (`known_disagreement`).
 - Interrupt behaviour not covered by data (reset, IRQ/NMI, WAI/STP, RDY, branch polling,
   implied-instruction read when an interrupt is pending) follows the datasheet and ares
   (ISC licence; read, not copied). Listed in the README.
@@ -39,7 +41,9 @@ cargo is not on PATH: `export PATH="$HOME/.rustup/toolchains/stable-aarch64-appl
 
 ```sh
 ./scripts/fetch_tests.sh                       # ~3 GB into ./testdata (git-ignored; present on the owner's Mac)
-REQUIRE_TEST_DATA=1 cargo test --release --all-features   # 5.08M SingleStep cases + decimal + interrupts, ~2 s
+REQUIRE_TEST_DATA=1 cargo test --release --all-features   # 5.08M SingleStep cases + decimal + cputest ROM + interrupts, ~2 s
+# tests/snes_cputest.rs: runs gilyon/snes-tests cputest-full.sfc on a tiny SNES host (LoROM, WRAM,
+# $4210, VRAM text capture); fetch_tests.sh builds the ROM (needs ca65 + python3)
 OPCODE=a9 MODE=n LIMIT=200 VERBOSE=1 cargo test --release --test single_step -- --nocapture
 cargo clippy --all-targets --all-features -- -D warnings
 cargo build --no-default-features --target thumbv7em-none-eabi
@@ -49,7 +53,6 @@ cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # flo
 
 ## Not done yet
 
-- gilyon/snes-tests ROMs (fetched by the script, no harness yet; needs a tiny LoROM host).
 - ABORT, NMI hijacking, 65C802 pin differences (see README). No release after 0.1.0 yet (a README-only change reaches crates.io only with the next version).
 - Ideas: a first machine (CPU-only SNES harness, F256-like flat machine).
 
