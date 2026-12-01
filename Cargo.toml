@@ -1,6 +1,6 @@
 [package]
 name = "m65c816"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 description = "A cycle-accurate 65C816 / 65C802 core: every bus access in order, dummy cycles included; no_std"
