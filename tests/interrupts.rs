@@ -491,3 +491,56 @@ fn reset_drops_the_stack_pointer_by_three_and_forces_the_documented_state() {
     assert_eq!(r.s, 0x01FC, "page 1, low byte $FF minus 3");
     assert_eq!(r.pc, 0x0200);
 }
+
+/// Records the kind and address of every bus cycle.
+#[derive(Default)]
+struct Trace {
+    cycles: Vec<(&'static str, u32)>,
+}
+
+impl Bus for Trace {
+    fn read(&mut self, addr: u32) -> u8 {
+        self.cycles.push(("read", addr));
+        0
+    }
+    fn write(&mut self, addr: u32, _value: u8) {
+        self.cycles.push(("write", addr));
+    }
+    fn idle(&mut self, addr: u32) {
+        self.cycles.push(("idle", addr));
+    }
+    fn read_vector(&mut self, addr: u32) -> u8 {
+        self.cycles.push(("vector", addr));
+        0
+    }
+}
+
+#[test]
+fn reset_makes_two_idle_cycles_three_stack_reads_and_two_vector_reads() {
+    let mut bus = Trace::default();
+    let mut cpu = Cpu::new();
+    cpu.reset(&mut bus);
+    assert_eq!(
+        bus.cycles,
+        [
+            ("idle", 0x0000),
+            ("idle", 0x0000),
+            ("read", 0x01FF), // the pushes are done as reads: nothing is written
+            ("read", 0x01FE),
+            ("read", 0x01FD),
+            ("vector", 0xFFFC),
+            ("vector", 0xFFFD),
+        ]
+    );
+    assert_eq!(cpu.cycles, 7);
+}
+
+#[test]
+fn reset_on_the_65c802_masks_its_addresses_to_16_bits() {
+    let mut bus = Trace::default();
+    let mut cpu = Cpu::<W65C802>::default();
+    cpu.regs.pbr = 0x7E; // reset clears it, so the idle cycles are at bank 0
+    cpu.reset(&mut bus);
+    assert!(bus.cycles.iter().all(|&(_, addr)| addr <= 0xFFFF));
+    assert_eq!(bus.cycles.len(), 7);
+}
