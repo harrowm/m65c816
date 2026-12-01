@@ -204,6 +204,14 @@ fn compare<V: Variant>(cpu: &Cpu<V>, bus: &RecordingBus, case: &TestCase) -> Res
             ));
         }
     }
+    // The cycle counter must agree with the number of bus cycles (the CPU starts at zero).
+    if cpu.cycles != bus.log.len() as u64 {
+        return Err(format!(
+            "cycle counter {} but {} bus cycles",
+            cpu.cycles,
+            bus.log.len()
+        ));
+    }
     let mut mismatch = bus.log.len() != case.cycles.len();
     for (got, want) in bus.log.iter().zip(&case.cycles) {
         let want_pins = want.2.as_bytes();
