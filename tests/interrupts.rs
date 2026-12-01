@@ -544,3 +544,64 @@ fn reset_on_the_65c802_masks_its_addresses_to_16_bits() {
     assert!(bus.cycles.iter().all(|&(_, addr)| addr <= 0xFFFF));
     assert_eq!(bus.cycles.len(), 7);
 }
+
+/// A bus whose RDY is low for one cycle before every cycle, recording what it is told about.
+struct Stalling {
+    ram: RamBus,
+    low_next: bool,
+    stalls: Vec<(u32, bool)>,
+}
+
+impl Bus for Stalling {
+    fn read(&mut self, addr: u32) -> u8 {
+        self.ram.read(addr)
+    }
+    fn write(&mut self, addr: u32, value: u8) {
+        self.ram.write(addr, value)
+    }
+    fn rdy(&mut self) -> bool {
+        self.low_next = !self.low_next;
+        !self.low_next
+    }
+    fn stalled(&mut self, addr: u32, write: bool) {
+        self.stalls.push((addr, write));
+    }
+}
+
+#[test]
+fn a_stalled_cycle_reports_its_address_and_whether_it_is_a_write() {
+    // STA $10 at $0200: opcode fetch, operand fetch, then the write.
+    let mut bus = Stalling {
+        ram: RamBus::new(),
+        low_next: false,
+        stalls: Vec::new(),
+    };
+    bus.ram.memory[0x0200..0x0202].copy_from_slice(&[0x85, 0x10]);
+    let mut cpu = Cpu::new();
+    cpu.regs.pc = 0x0200;
+    cpu.regs.pbr = 0x12;
+    bus.ram.memory[0x12_0200..0x12_0202].copy_from_slice(&[0x85, 0x10]);
+    assert_eq!(cpu.step(&mut bus), 3 + 3, "three cycles and three stalls");
+    assert_eq!(
+        bus.stalls,
+        [(0x12_0200, false), (0x12_0201, false), (0x0010, true)]
+    );
+}
+
+#[test]
+fn the_65c802_reports_stalled_addresses_within_16_bits() {
+    let mut bus = Stalling {
+        ram: RamBus::new(),
+        low_next: false,
+        stalls: Vec::new(),
+    };
+    let mut cpu = Cpu::<W65C802>::default();
+    cpu.regs.pc = 0x0200;
+    cpu.regs.pbr = 0x12;
+    bus.ram.memory[0x0200..0x0202].copy_from_slice(&[0x85, 0x10]);
+    cpu.step(&mut bus);
+    assert_eq!(
+        bus.stalls,
+        [(0x0200, false), (0x0201, false), (0x0010, true)]
+    );
+}
