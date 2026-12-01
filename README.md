@@ -3,6 +3,8 @@
 [![CI](https://github.com/harrowm/m65c816/actions/workflows/ci.yml/badge.svg)](https://github.com/harrowm/m65c816/actions/workflows/ci.yml)
 ![tests](https://raw.githubusercontent.com/harrowm/m65c816/main/badges/tests.svg)
 ![coverage](https://raw.githubusercontent.com/harrowm/m65c816/main/badges/coverage.svg)
+[![crates.io](https://img.shields.io/crates/v/m65c816.svg)](https://crates.io/crates/m65c816)
+[![docs.rs](https://docs.rs/m65c816/badge.svg)](https://docs.rs/m65c816)
 
 A cycle-accurate WDC 65C816 and 65C802 core for emulators, in Rust. The sequel to
 [`m6502`](https://github.com/harrowm/m6502).
@@ -20,6 +22,12 @@ A cycle-accurate WDC 65C816 and 65C802 core for emulators, in Rust. The sequel t
   a CPU.
 * **Fast**: about 700 million cycles a second on an Apple M-series Mac (CPU only; see
   `examples/bench.rs`).
+
+## Install
+
+```sh
+cargo add m65c816
+```
 
 ## A first program
 
