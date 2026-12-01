@@ -18,6 +18,10 @@ decisions (section 9) and `README.md` for what is unsettled.
 - `Cpu::step` runs one instruction or interrupt entry. `MVN`/`MVP` run one byte per step and
   rewind PC. The poll (`poll()`) happens before each instruction's last bus cycle; a new
   instruction path must call it exactly once (tests/interrupts.rs `every_opcode_polls_once`).
+- Speed: `src/dispatch.rs` is GENERATED (scripts/gen_dispatch.py, from the table in opcodes.rs): a
+  256-arm match whose arms call `#[inline(always)]` handlers with literal mnemonic/mode, so the
+  compiler specialises each opcode (1.65x over the old runtime match). Tried and rejected:
+  branchless `m8()`/`x8()` (slower), fat LTO (no change).
 - Layout: `lib.rs` (cpu, cycle helpers, step, reset), `addressing.rs` (`Ea` = where an operand
   is; `operand`, `load`, `store`, `modify`), `instructions.rs` (ALU, read/write/modify ops,
   register ops), `control.rs` (stack, branches, jumps, calls, RTI, block move, WAI/STP,
@@ -51,7 +55,9 @@ REQUIRE_TEST_DATA=1 cargo test --release --all-features   # 5.08M SingleStep cas
 OPCODE=a9 MODE=n LIMIT=200 VERBOSE=1 cargo test --release --test single_step -- --nocapture
 cargo clippy --all-targets --all-features -- -D warnings
 cargo build --no-default-features --target thumbv7em-none-eabi
-cargo run --release --example bench            # ~700 M cycles/s (CPU only)
+cargo run --release --example bench -- --runs 20   # ~1,200 M cycles/s, ~270 M instr/s (CPU only; best of N, noisy on a busy Mac)
+scripts/profile.sh --runs 12                   # samply profile by source line (samply in ~/.cargo/bin; needs `samply setup`)
+python3 -I scripts/gen_dispatch.py             # regenerate src/dispatch.rs after changing the opcode table
 cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # floor in coverage-floors.txt
 ```
 
