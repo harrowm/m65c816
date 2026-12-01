@@ -55,8 +55,8 @@ cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # flo
 
 ## Working agreements with the owner
 
-- Commit/push/publish only when asked (the owner asked for local commits during the build;
-  nothing is pushed). Publishing to crates.io cannot be undone. Never send the owner's email to
+- Commit/push/publish only when asked (the owner has asked for
+  the GitHub repo, CI, v0.1.0 and the crates.io publish, one by one). Publishing to crates.io cannot be undone. Never send the owner's email to
   external services.
 - Commit messages end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`; use
   `git commit -F file`. They/them for people with unstated pronouns. Document decisions made
