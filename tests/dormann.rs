@@ -67,7 +67,11 @@ impl Feedback {
 
 impl m65c816::Bus for Feedback {
     fn read(&mut self, addr: u32) -> u8 {
-        if addr == Self::PORT { self.feedback & Self::FILTER } else { self.ram.read(addr) }
+        if addr == Self::PORT {
+            self.feedback & Self::FILTER
+        } else {
+            self.ram.read(addr)
+        }
     }
 
     fn write(&mut self, addr: u32, value: u8) {
@@ -94,20 +98,26 @@ impl m65c816::Bus for Feedback {
 
 #[test]
 fn dormann_interrupt_test_in_emulation_mode() {
-    use m65c816::Bus;
     let image = Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/testdata/mre_interrupt/65C02_interrupt_test.bin"
     ));
     if !image.exists() {
-        assert!(!common::require_data(), "{image:?} missing: run scripts/fetch_tests.sh");
+        assert!(
+            !common::require_data(),
+            "{image:?} missing: run scripts/fetch_tests.sh"
+        );
         eprintln!("SKIPPED: {image:?} not found (run scripts/fetch_tests.sh; needs ca65)");
         return;
     }
     // The success trap, from the 65C02 build's listing.
     const SUCCESS: u16 = 0x070C;
     let bytes = std::fs::read(image).unwrap();
-    let mut bus = Feedback { ram: RamBus::new(), feedback: 0, nmi_edge_seen: false };
+    let mut bus = Feedback {
+        ram: RamBus::new(),
+        feedback: 0,
+        nmi_edge_seen: false,
+    };
     bus.ram.memory[..bytes.len()].copy_from_slice(&bytes);
     // The test's uninitialised data (zero page $0A-$0F, $0200-$0203) must start at zero.
     bus.ram.memory[0x0A..=0x0F].fill(0);

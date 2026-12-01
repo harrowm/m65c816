@@ -16,7 +16,7 @@ A cycle-accurate WDC 65C816 and 65C802 core for emulators, in Rust. The sequel t
 * **Tested against the SingleStepTests 65816 suite**: 5.08 million cases covering all
   256 opcodes in emulation and native mode, checking registers, memory, every cycle's
   address and value, and the VDA, VPA, VPB, RWB and MLB pins. Also Bruce Clark's decimal
-  test, Klaus Dormann's 6502 functional test (in emulation mode), the `gilyon/snes-tests` `cputest` ROM (4,900 tests of every opcode and addressing mode,
+  test, Klaus Dormann's 6502 functional and interrupt tests (in emulation mode), krom's (Peter Lemon's) 23 SNES CPU test ROMs (including `WAI`, `STP` and `BRK`), the `gilyon/snes-tests` `cputest` ROM (4,900 tests of every opcode and addressing mode,
   run on a tiny SNES host), and hand-written tests for reset, IRQ, NMI, `BRK`, `WAI`, `STP`, `RDY`, block
   moves and interrupts, and the 65C802.
 * **`no_std`**, no `unsafe`, no required dependencies. Optional `serde` saves and restores
@@ -125,6 +125,8 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo build --no-default-features --target thumbv7em-none-eabi   # no_std check
 cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # needs cargo-llvm-cov
 ```
+
+The SNES ROMs run on a tiny SNES host in `tests/common/snes.rs` (LoROM, WRAM, a vblank flag and NMI, and the text the ROM writes to VRAM). It models the open-bus bits of `$4210`, which the krom ROMs depend on (`bit $4210` sets V).
 
 `OPCODE=a9 MODE=n LIMIT=200 VERBOSE=1 cargo test --release --test single_step -- --nocapture`
 runs part of the SingleStep suite. The decimal test needs `ca65` (`brew install cc65`).

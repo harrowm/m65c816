@@ -328,3 +328,113 @@ fn disassembler_sizes_immediates_by_flags() {
         ("MVN $7F,$7E".to_string(), 3)
     );
 }
+
+// ---- Scenarios from a checklist of interrupt rules (checked against the WDC datasheet
+// and ares by the MesenCE project): the exact stack contents, the flags and PBR after
+// entry, and the vector, in both modes. ----
+
+/// Native mode with the program in bank $12 and a handler in bank 0.
+fn native_in_bank_12() -> (Cpu, Machine) {
+    let (mut cpu, mut bus) = started(&[0x18, 0xFB, 0x58]); // CLC, XCE, CLI
+    for _ in 0..3 {
+        cpu.step(&mut bus);
+    }
+    assert!(!cpu.regs.e);
+    cpu.regs.pbr = 0x12;
+    cpu.regs.pc = 0x3456;
+    bus.poke(0x12_3456, &[0xEA, 0xEA]);
+    cpu.regs.set_flag(flags::DECIMAL, true);
+    cpu.regs.s = 0x1FF0;
+    (cpu, bus)
+}
+
+#[test]
+fn native_irq_pushes_pbr_pc_and_p_clears_d_and_pbr() {
+    let (mut cpu, mut bus) = native_in_bank_12();
+    cpu.regs.dbr = 0x77;
+    let p_before = cpu.regs.p;
+    bus.irq = true;
+    cpu.step(&mut bus); // NOP: polls the IRQ
+    assert_eq!(cpu.step(&mut bus), 8);
+    let s = usize::from(cpu.regs.s);
+    assert_eq!(cpu.regs.s, 0x1FF0 - 4);
+    assert_eq!(bus.ram.memory[0x1FF0], 0x12, "PBR pushed first");
+    assert_eq!(
+        &bus.ram.memory[0x1FEF - 1..0x1FEF + 1],
+        &[0x57, 0x34],
+        "PC: low byte then high byte, next instruction"
+    );
+    assert_eq!(bus.ram.memory[s + 1], p_before, "P as it was, with D set");
+    assert!(!cpu.regs.flag(flags::DECIMAL) && cpu.regs.flag(flags::IRQ_DISABLE));
+    assert_eq!(cpu.regs.pbr, 0, "PBR is cleared");
+    assert_eq!(cpu.regs.dbr, 0x77, "DBR is not");
+    assert_eq!(cpu.regs.pc, 0x0300);
+}
+
+#[test]
+fn emulation_irq_does_not_push_pbr_and_clears_d() {
+    let (mut cpu, mut bus) = started(&[0x58, 0xF8, 0xEA, 0xEA]); // CLI, SED, NOP, NOP
+    cpu.step(&mut bus);
+    cpu.step(&mut bus);
+    bus.irq = true;
+    cpu.step(&mut bus);
+    let s0 = cpu.regs.s;
+    assert_eq!(cpu.step(&mut bus), 7);
+    assert_eq!(cpu.regs.s, s0 - 3, "PC and P only");
+    assert_eq!(
+        &bus.ram.memory[usize::from(s0) - 1..=usize::from(s0)],
+        &[0x03, 0x02],
+        "return to the second NOP's address"
+    );
+    assert!(!cpu.regs.flag(flags::DECIMAL));
+    assert_eq!(cpu.regs.pbr, 0);
+}
+
+#[test]
+fn nmi_is_taken_with_i_set_in_native_mode_and_uses_its_vector() {
+    let (mut cpu, mut bus) = native_in_bank_12();
+    cpu.regs.set_flag(flags::IRQ_DISABLE, true);
+    bus.nmi_edge = true;
+    cpu.step(&mut bus);
+    assert_eq!(cpu.step(&mut bus), 8);
+    assert_eq!(cpu.regs.pc, 0x0400);
+}
+
+#[test]
+fn irq_with_i_set_is_not_taken() {
+    let (mut cpu, mut bus) = native_in_bank_12();
+    cpu.regs.set_flag(flags::IRQ_DISABLE, true);
+    bus.irq = true;
+    cpu.step(&mut bus);
+    cpu.step(&mut bus);
+    assert!(!cpu.took_interrupt());
+    assert_eq!(cpu.regs.pc, 0x3458);
+}
+
+#[test]
+fn wai_with_i_clear_takes_the_irq_handler() {
+    let (mut cpu, mut bus) = started(&[0x58, 0xCB, 0xEA]); // CLI, WAI, NOP
+    cpu.step(&mut bus);
+    cpu.step(&mut bus);
+    assert!(cpu.is_waiting());
+    bus.irq = true;
+    cpu.step(&mut bus);
+    assert!(cpu.took_interrupt());
+    assert_eq!(cpu.regs.pc, 0x0300);
+    assert!(!cpu.is_waiting());
+}
+
+#[test]
+fn brk_native_and_emulation_differ_in_b_and_pbr() {
+    // Emulation: B set in the pushed P, PBR not pushed.
+    let (mut cpu, mut bus) = started(&[0x00, 0xAA]);
+    let s0 = cpu.regs.s;
+    cpu.step(&mut bus);
+    assert_eq!(cpu.regs.s, s0 - 3);
+    assert_ne!(bus.ram.memory[usize::from(s0) - 2] & flags::BREAK, 0);
+    // The return address skips the signature byte.
+    assert_eq!(
+        &bus.ram.memory[usize::from(s0) - 1..=usize::from(s0)],
+        &[0x02, 0x02]
+    );
+}

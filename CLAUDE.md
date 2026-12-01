@@ -42,8 +42,12 @@ cargo is not on PATH: `export PATH="$HOME/.rustup/toolchains/stable-aarch64-appl
 ```sh
 ./scripts/fetch_tests.sh                       # ~3 GB into ./testdata (git-ignored; present on the owner's Mac)
 REQUIRE_TEST_DATA=1 cargo test --release --all-features   # 5.08M SingleStep cases + decimal + cputest ROM + interrupts, ~2 s
-# tests/snes_cputest.rs: runs gilyon/snes-tests cputest-full.sfc on a tiny SNES host (LoROM, WRAM,
-# $4210, VRAM text capture); fetch_tests.sh builds the ROM (needs ca65 + python3)
+# tests/snes_cputest.rs (gilyon cputest ROM) and tests/snes_krom.rs (krom's 23 ROMs from
+# PeterLemon/SNES, fetched not committed: no licence) run on tests/common/snes.rs: a tiny SNES
+# (LoROM, WRAM, $4210 with open-bus bits, NMI each frame once $4200 bit 7 is set, VRAM text
+# capture). krom ROMs print PASS/FAIL on screen: a fail loops printing FAIL, a pass ends in jmp *;
+# the STP test needs a reset, done by the harness. tests/dormann.rs: Dormann's functional and
+# interrupt tests in emulation mode (feedback register at $BFFC).
 OPCODE=a9 MODE=n LIMIT=200 VERBOSE=1 cargo test --release --test single_step -- --nocapture
 cargo clippy --all-targets --all-features -- -D warnings
 cargo build --no-default-features --target thumbv7em-none-eabi

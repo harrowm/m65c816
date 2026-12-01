@@ -1,5 +1,8 @@
 #![allow(dead_code)]
-//! Helpers shared by the test suites.
+
+// Helpers shared by the test suites.
+
+pub mod snes;
 
 /// Is `REQUIRE_TEST_DATA` set? CI sets it so that missing data fails a test
 /// instead of letting it pass quietly.

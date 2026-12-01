@@ -12,78 +12,10 @@ mod common;
 
 use std::path::Path;
 
-use m65c816::{Bus, Cpu};
+use common::snes::Snes;
+use m65c816::Cpu;
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/snes-tests/cputest");
-
-struct Snes {
-    rom: Vec<u8>,
-    wram: Vec<u8>,
-    /// What RDNMI (`$4210`) returns next; it flips on every read so the ROM's
-    /// wait for vblank always ends.
-    vblank: bool,
-    vram_address: u16,
-    vram: Vec<u8>,
-}
-
-impl Snes {
-    /// Is `addr` in WRAM, and where?
-    fn wram_index(addr: u32) -> Option<usize> {
-        let (bank, offset) = ((addr >> 16) as u8, (addr & 0xFFFF) as usize);
-        match bank {
-            0x7E | 0x7F => Some(usize::from(bank - 0x7E) << 16 | offset),
-            0x00..=0x3F | 0x80..=0xBF if offset < 0x2000 => Some(offset),
-            _ => None,
-        }
-    }
-
-    fn rom_index(&self, addr: u32) -> Option<usize> {
-        let (bank, offset) = ((addr >> 16) as usize, (addr & 0xFFFF) as usize);
-        let in_rom = matches!(bank, 0x00..=0x3F | 0x80..=0xBF | 0x40..=0x6F | 0xC0..=0xFF)
-            && offset >= 0x8000;
-        in_rom.then(|| ((bank & 0x3F) * 0x8000 + (offset - 0x8000)) % self.rom.len())
-    }
-
-    /// The zero-terminated string written to VRAM word address `address`.
-    fn text_at(&self, address: usize) -> String {
-        self.vram[address..]
-            .iter()
-            .take_while(|&&b| b != 0)
-            .map(|&b| char::from(b))
-            .collect()
-    }
-}
-
-impl Bus for Snes {
-    fn read(&mut self, addr: u32) -> u8 {
-        if let Some(i) = Self::wram_index(addr) {
-            return self.wram[i];
-        }
-        if let Some(i) = self.rom_index(addr) {
-            return self.rom[i];
-        }
-        if addr & 0xFFFF == 0x4210 {
-            self.vblank = !self.vblank;
-            return if self.vblank { 0x82 } else { 0x02 };
-        }
-        0
-    }
-
-    fn write(&mut self, addr: u32, value: u8) {
-        if let Some(i) = Self::wram_index(addr) {
-            self.wram[i] = value;
-            return;
-        }
-        match addr & 0xFFFF {
-            0x2116 => self.vram_address = self.vram_address & 0xFF00 | u16::from(value),
-            0x2117 => self.vram_address = self.vram_address & 0x00FF | u16::from(value) << 8,
-            0x2118 => self.vram[usize::from(self.vram_address)] = value,
-            // VMAIN is set to increment after the high byte.
-            0x2119 => self.vram_address = self.vram_address.wrapping_add(1),
-            _ => {}
-        }
-    }
-}
 
 /// The description of test `number` from the generated `tests-full.txt`.
 fn describe(number: u16) -> String {
@@ -106,13 +38,7 @@ fn snes_cputest_rom() {
         eprintln!("SKIPPED: {rom_path:?} not found (run scripts/fetch_tests.sh; needs ca65)");
         return;
     }
-    let mut bus = Snes {
-        rom: std::fs::read(rom_path).unwrap(),
-        wram: vec![0; 1 << 17],
-        vblank: false,
-        vram_address: 0,
-        vram: vec![0; 1 << 16],
-    };
+    let mut bus = Snes::new(std::fs::read(rom_path).unwrap());
     let mut cpu = Cpu::new();
     cpu.reset(&mut bus);
     loop {

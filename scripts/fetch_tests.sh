@@ -6,6 +6,7 @@
 #   testdata/mre_interrupt/   Dormann's interrupt test (needs a feedback register at $BFFC)
 #   testdata/amb5l_ca65/   ca65 port of Klaus Dormann's / Bruce Clark's decimal test (we build the
 #                          65816 form; needs `brew install cc65`)
+#   testdata/krom-snes/    PeterLemon/SNES CPUTest/CPU: prebuilt SNES ROMs, one per instruction group
 #   testdata/snes-tests/   gilyon/snes-tests (MIT): SNES CPU test ROM; we build cputest-full.sfc
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -41,6 +42,15 @@ if command -v ca65 >/dev/null && command -v ld65 >/dev/null; then
         ca65 -o 65C02_interrupt_test.o 65C02_interrupt_test.s &&
         ld65 -C linker.cfg 65C02_interrupt_test.o -o 65C02_interrupt_test.bin)
 fi
+
+# krom's (Peter Lemon's) SNES CPU tests: one prebuilt ROM per instruction group in
+# CPUTest/CPU. No licence is stated, so they are fetched, never committed. Only that
+# folder is checked out (the repository is 240 MB).
+if [ ! -d testdata/krom-snes/.git ]; then
+    git clone --depth 1 --filter=blob:none --sparse https://github.com/PeterLemon/SNES.git testdata/krom-snes
+fi
+git -C testdata/krom-snes sparse-checkout set CPUTest/CPU
+git -C testdata/krom-snes pull --ff-only
 
 clone https://github.com/gilyon/snes-tests.git testdata/snes-tests
 # Build the full 65816 test ROM (needs Python 3 and ca65/ld65). The label file tells
