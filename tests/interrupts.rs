@@ -1,0 +1,313 @@
+//! Hand-written tests for what SingleStepTests does not cover: reset,
+//! IRQ and NMI entry in both modes, the one-instruction delay after `CLI`,
+//! `WAI`, `STP`, `RDY`, block moves and interrupts, the 65C802, and a sweep
+//! that checks every opcode polls for interrupts exactly once.
+
+use m65c816::{AnyCpu, Bus, Cpu, Model, RamBus, W65C802, flags};
+
+/// RAM plus the IRQ and NMI lines, RDY, and counters.
+struct Machine {
+    ram: RamBus,
+    irq: bool,
+    nmi_edge: bool,
+    ready: bool,
+    irq_polls: u32,
+    stalls: u32,
+    max_addr: u32,
+}
+
+impl Machine {
+    fn new() -> Self {
+        Machine {
+            ram: RamBus::new(),
+            irq: false,
+            nmi_edge: false,
+            ready: true,
+            irq_polls: 0,
+            stalls: 0,
+            max_addr: 0,
+        }
+    }
+    fn poke(&mut self, addr: u32, bytes: &[u8]) {
+        self.ram.memory[addr as usize..addr as usize + bytes.len()].copy_from_slice(bytes);
+    }
+    /// Vectors: reset to $0200, IRQ/NMI handlers at $0300/$0400 in both modes.
+    fn vectors(&mut self) {
+        self.poke(0xFFFC, &[0x00, 0x02]);
+        for (vector, target) in [
+            (0xFFFE, 0x0300),
+            (0xFFEE, 0x0300),
+            (0xFFFA, 0x0400),
+            (0xFFEA, 0x0400),
+        ] {
+            self.poke(vector, &[target as u8, (target >> 8) as u8]);
+        }
+    }
+}
+
+impl Bus for Machine {
+    fn read(&mut self, addr: u32) -> u8 {
+        self.max_addr = self.max_addr.max(addr);
+        self.ram.read(addr)
+    }
+    fn write(&mut self, addr: u32, value: u8) {
+        self.max_addr = self.max_addr.max(addr);
+        self.ram.write(addr, value)
+    }
+    fn irq_asserted(&mut self) -> bool {
+        self.irq_polls += 1;
+        self.irq
+    }
+    fn take_nmi_edge(&mut self) -> bool {
+        std::mem::take(&mut self.nmi_edge)
+    }
+    fn rdy(&mut self) -> bool {
+        self.ready
+    }
+    fn stalled(&mut self, _addr: u32, _write: bool) {
+        self.stalls += 1;
+        if self.stalls >= 3 {
+            self.ready = true;
+        }
+    }
+}
+
+fn started(program: &[u8]) -> (Cpu, Machine) {
+    let mut bus = Machine::new();
+    bus.vectors();
+    bus.poke(0x0200, program);
+    let mut cpu = Cpu::new();
+    cpu.reset(&mut bus);
+    (cpu, bus)
+}
+
+#[test]
+fn reset_state_and_cycles() {
+    let (cpu, _) = started(&[0xEA]);
+    assert_eq!(cpu.cycles, 7);
+    assert_eq!(cpu.regs.pc, 0x0200);
+    assert!(cpu.regs.e);
+    assert_eq!(cpu.regs.p & 0x3F, 0x34);
+    assert_eq!((cpu.regs.dbr, cpu.regs.pbr, cpu.regs.d), (0, 0, 0));
+    assert_eq!(cpu.regs.s >> 8, 1);
+}
+
+/// CLC / XCE (native) / REP #$30 (16-bit registers), then the program.
+const NATIVE: [u8; 5] = [0x18, 0xFB, 0xC2, 0x30, 0xEA];
+
+#[test]
+fn irq_in_native_mode_takes_8_cycles_and_rti_returns() {
+    let (mut cpu, mut bus) = started(&NATIVE);
+    bus.poke(0x0300, &[0x40]); // handler: RTI
+    cpu.regs.set_flag(flags::IRQ_DISABLE, false);
+    for _ in 0..3 {
+        cpu.step(&mut bus);
+    }
+    assert!(!cpu.regs.e);
+    cpu.regs.pbr = 0;
+    bus.irq = true;
+    cpu.step(&mut bus); // the NOP: the poll sees IRQ
+    assert_eq!(cpu.regs.pc, 0x0205);
+    let s = cpu.regs.s;
+    assert_eq!(cpu.step(&mut bus), 8);
+    assert!(cpu.took_interrupt());
+    assert_eq!(cpu.regs.pc, 0x0300);
+    assert_eq!(cpu.regs.s, s.wrapping_sub(4));
+    assert!(cpu.regs.flag(flags::IRQ_DISABLE));
+    assert!(!cpu.regs.flag(flags::DECIMAL));
+    bus.irq = false;
+    cpu.step(&mut bus); // RTI
+    assert_eq!(cpu.regs.pc, 0x0205);
+    assert_eq!(cpu.regs.s, s);
+    assert!(!cpu.regs.flag(flags::IRQ_DISABLE));
+}
+
+#[test]
+fn irq_in_emulation_mode_takes_7_cycles_and_pushes_b_clear() {
+    let (mut cpu, mut bus) = started(&[0x58, 0xEA, 0xEA]); // CLI, NOP, NOP
+    cpu.step(&mut bus); // CLI
+    bus.irq = true;
+    cpu.step(&mut bus); // NOP: one instruction runs after CLI before the IRQ
+    assert!(!cpu.took_interrupt());
+    // The first NOP's poll saw I clear and IRQ high: taken now.
+    assert_eq!(cpu.step(&mut bus), 7);
+    assert!(cpu.took_interrupt());
+    assert_eq!(cpu.regs.pc, 0x0300);
+    let pushed = bus.ram.memory[usize::from(cpu.regs.s) + 1];
+    assert_eq!(pushed & flags::BREAK, 0);
+    assert_ne!(pushed & flags::MEMORY, 0);
+}
+
+#[test]
+fn masked_irq_is_ignored_and_sei_cli_delay() {
+    let (mut cpu, mut bus) = started(&[0xEA, 0x58, 0xEA, 0xEA]); // NOP, CLI, NOP, NOP
+    bus.irq = true;
+    cpu.step(&mut bus);
+    cpu.step(&mut bus);
+    assert!(!cpu.took_interrupt());
+    assert_eq!(cpu.regs.pc, 0x0202);
+    cpu.step(&mut bus); // the instruction after CLI still runs
+    assert!(!cpu.took_interrupt());
+    assert_eq!(cpu.regs.pc, 0x0203);
+    cpu.step(&mut bus);
+    assert!(cpu.took_interrupt());
+}
+
+#[test]
+fn nmi_edge_is_taken_once_with_its_own_vector() {
+    let (mut cpu, mut bus) = started(&[0xEA, 0xEA, 0xEA]);
+    bus.poke(0x0400, &[0xEA, 0xEA]);
+    bus.nmi_edge = true;
+    cpu.step(&mut bus);
+    assert_eq!(cpu.step(&mut bus), 7);
+    assert_eq!(cpu.regs.pc, 0x0400);
+    cpu.step(&mut bus);
+    assert!(!cpu.took_interrupt());
+    assert_eq!(cpu.regs.pc, 0x0401);
+}
+
+#[test]
+fn brk_and_cop_native_push_pbr_and_use_their_vectors() {
+    let (mut cpu, mut bus) = started(&[0x18, 0xFB, 0x00, 0x77]);
+    bus.poke(0xFFE6, &[0x34, 0x12]);
+    cpu.step(&mut bus);
+    cpu.step(&mut bus);
+    cpu.regs.pbr = 0;
+    assert_eq!(cpu.step(&mut bus), 8);
+    assert_eq!(cpu.regs.pc, 0x1234);
+    assert_eq!(cpu.regs.pbr, 0);
+}
+
+#[test]
+fn brk_in_emulation_mode_pushes_b_set() {
+    let (mut cpu, mut bus) = started(&[0x00, 0x00]);
+    assert_eq!(cpu.step(&mut bus), 7);
+    assert_eq!(cpu.regs.pc, 0x0300);
+    let pushed = bus.ram.memory[usize::from(cpu.regs.s) + 1];
+    assert_ne!(pushed & flags::BREAK, 0);
+}
+
+#[test]
+fn wai_wakes_on_irq_even_when_masked_and_continues() {
+    let (mut cpu, mut bus) = started(&[0xCB, 0xEA]);
+    assert_eq!(cpu.step(&mut bus), 4);
+    assert!(cpu.is_waiting());
+    cpu.step(&mut bus);
+    assert!(cpu.is_waiting());
+    bus.irq = true; // I is set: no handler, the next instruction runs
+    cpu.step(&mut bus);
+    assert!(!cpu.is_waiting());
+    assert_eq!(cpu.regs.pc, 0x0202);
+}
+
+#[test]
+fn wai_with_interrupts_enabled_enters_the_handler() {
+    let (mut cpu, mut bus) = started(&[0x58, 0xCB, 0xEA]);
+    cpu.step(&mut bus);
+    cpu.step(&mut bus);
+    assert!(cpu.is_waiting());
+    bus.nmi_edge = true;
+    cpu.step(&mut bus);
+    assert!(cpu.took_interrupt());
+    assert_eq!(cpu.regs.pc, 0x0400);
+}
+
+#[test]
+fn stp_stops_until_reset() {
+    let (mut cpu, mut bus) = started(&[0xDB, 0xEA]);
+    cpu.step(&mut bus);
+    assert!(cpu.is_stopped());
+    bus.nmi_edge = true;
+    bus.irq = true;
+    for _ in 0..5 {
+        assert_eq!(cpu.step(&mut bus), 1);
+    }
+    assert_eq!(cpu.regs.pc, 0x0201);
+    cpu.reset(&mut bus);
+    assert!(!cpu.is_stopped());
+    assert_eq!(cpu.regs.pc, 0x0200);
+}
+
+#[test]
+fn rdy_low_stalls_each_cycle_including_writes() {
+    let (mut cpu, mut bus) = started(&[0x85, 0x10]); // STA $10
+    bus.ready = false;
+    let cycles = cpu.step(&mut bus);
+    assert_eq!(bus.stalls, 3);
+    assert_eq!(cycles, 3 + 3);
+}
+
+#[test]
+fn block_move_can_be_interrupted_between_bytes() {
+    // CLI, CLC, XCE, REP #$30, LDA #4, LDX #$1000, LDY #$2000, MVN $00,$00
+    let program = [
+        0x58, 0x18, 0xFB, 0xC2, 0x30, 0xA9, 0x04, 0x00, 0xA2, 0x00, 0x10, 0xA0, 0x00, 0x20, 0x54,
+        0x00, 0x00,
+    ];
+    let (mut cpu, mut bus) = started(&program);
+    bus.poke(0x1000, &[1, 2, 3, 4, 5]);
+    bus.poke(0x0300, &[0x40]); // handler: RTI
+    for _ in 0..7 {
+        cpu.step(&mut bus);
+    }
+    assert_eq!(cpu.step(&mut bus), 7); // one byte
+    assert_eq!(cpu.regs.pc, 0x020E); // still on the instruction
+    bus.irq = true;
+    cpu.step(&mut bus); // another byte; the poll sees the IRQ
+    assert_eq!(cpu.step(&mut bus), 8); // the interrupt, mid-move
+    bus.irq = false;
+    cpu.step(&mut bus); // RTI
+    while cpu.regs.pc == 0x020E {
+        cpu.step(&mut bus);
+    }
+    assert_eq!(&bus.ram.memory[0x2000..0x2005], &[1, 2, 3, 4, 5]);
+    assert_eq!(cpu.regs.a, 0xFFFF);
+}
+
+#[test]
+fn w65c802_masks_addresses_to_16_bits() {
+    let mut bus = Machine::new();
+    bus.vectors();
+    bus.poke(0x0200, &[0xAF, 0x00, 0x00, 0x7E]); // LDA $7E0000
+    let mut cpu = Cpu::<W65C802>::default();
+    cpu.reset(&mut bus);
+    cpu.step(&mut bus);
+    assert!(bus.max_addr <= 0xFFFF, "address {:#x}", bus.max_addr);
+}
+
+#[test]
+fn any_cpu_picks_the_chip() {
+    let mut bus = Machine::new();
+    bus.vectors();
+    for model in Model::ALL {
+        let mut cpu = AnyCpu::new(*model);
+        assert_eq!(cpu.model(), *model);
+        cpu.reset(&mut bus);
+        assert_eq!(cpu.regs().pc, 0x0200);
+    }
+}
+
+/// Every opcode, in emulation and native mode, polls for interrupts exactly
+/// once per step (not counting `WAI` and `STP`, which wait instead).
+#[test]
+fn every_opcode_polls_once() {
+    for native in [false, true] {
+        for opcode in 0..=255u8 {
+            if opcode == 0xCB || opcode == 0xDB {
+                continue;
+            }
+            let (mut cpu, mut bus) = started(&[]);
+            bus.poke(0x1000, &[opcode, 0x10, 0x20, 0x30]);
+            cpu.regs.pc = 0x1000;
+            cpu.regs.e = !native;
+            cpu.regs.p = if native { 0x04 } else { 0x34 };
+            cpu.regs.s = 0x01F0;
+            cpu.regs.d = 0;
+            cpu.regs.x = 0x10;
+            cpu.regs.y = 0x10;
+            bus.irq_polls = 0;
+            cpu.step(&mut bus);
+            assert_eq!(bus.irq_polls, 1, "opcode {opcode:02x}, native {native}");
+        }
+    }
+}
