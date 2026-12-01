@@ -1,5 +1,9 @@
 # m65c816
 
+[![CI](https://github.com/harrowm/m65c816/actions/workflows/ci.yml/badge.svg)](https://github.com/harrowm/m65c816/actions/workflows/ci.yml)
+![tests](https://raw.githubusercontent.com/harrowm/m65c816/main/badges/tests.svg)
+![coverage](https://raw.githubusercontent.com/harrowm/m65c816/main/badges/coverage.svg)
+
 A cycle-accurate WDC 65C816 and 65C802 core for emulators, in Rust. The sequel to
 [`m6502`](https://github.com/harrowm/m6502).
 
