@@ -19,11 +19,14 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use m65c816::{Bus, Cpu};
+use m65c816::{Bus, Cpu, Model, Ricoh5A22, Variant, W65C816};
 use serde::Deserialize;
 
 /// How many cases `known_disagreement` skipped (MesenCE's harness excludes 264 of the same).
 static SKIPPED: AtomicUsize = AtomicUsize::new(0);
+
+/// The two chips' tests share the `SKIPPED` count, so they take turns.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/65816/v1");
 
@@ -132,9 +135,10 @@ fn known_disagreement(opcode: u8, initial: &State) -> bool {
 }
 
 /// Run one test case; `Err` describes the first difference found.
-fn run_case(bus: &mut RecordingBus, opcode: u8, case: &TestCase) -> Result<(), String> {
+fn run_case<V: Variant>(bus: &mut RecordingBus, opcode: u8, case: &TestCase) -> Result<(), String> {
     let initial = &case.initial;
-    if known_disagreement(opcode, initial) {
+    // The Ricoh 5A22 differs from the data in exactly these cases, by design.
+    if V::MODEL == Model::Ricoh5A22 && known_disagreement(opcode, initial) {
         SKIPPED.fetch_add(1, Ordering::Relaxed);
         return Ok(());
     }
@@ -143,7 +147,7 @@ fn run_case(bus: &mut RecordingBus, opcode: u8, case: &TestCase) -> Result<(), S
     }
     bus.log.clear();
 
-    let mut cpu = Cpu::new();
+    let mut cpu = Cpu::<V>::default();
     let r = &mut cpu.regs;
     (r.pc, r.s, r.a, r.x, r.y, r.p) = (
         initial.pc, initial.s, initial.a, initial.x, initial.y, initial.p,
@@ -171,7 +175,7 @@ fn pins(p: &[u8; 5]) -> String {
     String::from_utf8_lossy(p).into_owned()
 }
 
-fn compare(cpu: &Cpu, bus: &RecordingBus, case: &TestCase) -> Result<(), String> {
+fn compare<V: Variant>(cpu: &Cpu<V>, bus: &RecordingBus, case: &TestCase) -> Result<(), String> {
     let r = &cpu.regs;
     let e = &case.expected;
     let actual = (
@@ -244,7 +248,7 @@ fn compare(cpu: &Cpu, bus: &RecordingBus, case: &TestCase) -> Result<(), String>
 }
 
 /// Run every case in one file. Returns (cases run, failures, first failure).
-fn run_file(path: &Path, opcode: u8, limit: usize) -> (usize, usize, Option<String>) {
+fn run_file<V: Variant>(path: &Path, opcode: u8, limit: usize) -> (usize, usize, Option<String>) {
     let data = std::fs::read(path).unwrap();
     let cases: Vec<TestCase> = serde_json::from_slice(&data).unwrap();
     let mut bus = RecordingBus {
@@ -254,7 +258,7 @@ fn run_file(path: &Path, opcode: u8, limit: usize) -> (usize, usize, Option<Stri
     let mut failures = 0;
     let mut first = None;
     for case in cases.iter().take(limit) {
-        if let Err(message) = run_case(&mut bus, opcode, case) {
+        if let Err(message) = run_case::<V>(&mut bus, opcode, case) {
             failures += 1;
             first.get_or_insert_with(|| format!("{}: {message}", case.name));
         }
@@ -262,8 +266,7 @@ fn run_file(path: &Path, opcode: u8, limit: usize) -> (usize, usize, Option<Stri
     (cases.len().min(limit), failures, first)
 }
 
-#[test]
-fn single_step_65816() {
+fn run_suite<V: Variant>() {
     if !Path::new(DIR).exists() {
         assert!(
             !common::require_data(),
@@ -304,7 +307,7 @@ fn single_step_65816() {
                         break;
                     };
                     let path = Path::new(DIR).join(format!("{opcode:02x}.{mode}.json"));
-                    let (n, failures, first) = run_file(&path, opcode, limit);
+                    let (n, failures, first) = run_file::<V>(&path, opcode, limit);
                     let mut report = report.lock().unwrap();
                     report.0 += n;
                     if failures > 0 {
@@ -330,4 +333,32 @@ fn single_step_65816() {
         failed.len()
     );
     assert!(failed.is_empty(), "{} opcode files failed", failed.len());
+}
+
+/// The WDC W65C816S: every case in the data passes, none skipped.
+#[test]
+fn single_step_65816() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    SKIPPED.store(0, Ordering::Relaxed);
+    run_suite::<W65C816>();
+    assert_eq!(
+        SKIPPED.load(Ordering::Relaxed),
+        0,
+        "the WDC chip skips nothing"
+    );
+}
+
+/// The Ricoh 5A22 differs from the data in the 264 `(dp,X)` cases (see `known_disagreement`)
+/// and passes all the rest.
+#[test]
+fn single_step_ricoh_5a22() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    SKIPPED.store(0, Ordering::Relaxed);
+    run_suite::<Ricoh5A22>();
+    let skipped = SKIPPED.load(Ordering::Relaxed);
+    let limited = std::env::var_os("LIMIT").is_some() || std::env::var_os("OPCODE").is_some();
+    assert!(
+        limited || skipped == 264,
+        "{skipped} cases skipped; MesenCE's harness excludes 264"
+    );
 }

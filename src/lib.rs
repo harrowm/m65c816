@@ -40,7 +40,7 @@ pub mod variant;
 pub use bus::{Bus, RamBus};
 pub use model::{AnyCpu, Model};
 pub use registers::{Registers, flags};
-pub use variant::{Variant, W65C802, W65C816};
+pub use variant::{Ricoh5A22, Variant, W65C802, W65C816};
 
 /// The interrupt vectors, all in bank 0.
 pub mod vectors {

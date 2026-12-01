@@ -8,8 +8,8 @@ decisions (section 9) and `README.md` for what is unsettled.
 
 ## Design
 
-- `Cpu<V: Variant = W65C816>`; sealed `Variant`s `W65C816` and `W65C802` (the latter masks
-  addresses to 16 bits via `ADDRESS_MASK`); `Model`/`AnyCpu` for run-time choice.
+- `Cpu<V: Variant = W65C816>`; sealed `Variant`s `W65C816`, `W65C802` (masks
+  addresses to 16 bits via `ADDRESS_MASK`) and `Ricoh5A22`; `Model`/`AnyCpu` for run-time choice.
 - `Bus` (24-bit `u32` address): `read`/`write` required; `read_opcode` (SYNC), `read_program`
   (VPA), `read_vector` (VDA+VPB), `read_locked`/`write_locked` (MLB), `idle`,
   `idle_write_locked` (emulation-mode RMW write cycle), `irq_asserted`, `take_nmi_edge`, `rdy`,
@@ -32,9 +32,13 @@ decisions (section 9) and `README.md` for what is unsettled.
   `idle_operand`), after the opcode show PC; `(d),y`/`a,x` page-fix cycle shows the address
   with the old high byte; `(sr),y`'s second idle shows the last pointer byte; JSL's idle
   shows the previous push address; `WDM` is an idle cycle, not an operand read; the
-  `(dp,X)` pointer in emulation mode with DL != 0 wraps its high byte within the page
-  (`Ea::PageWrap`): the cputest ROM requires it and the SingleStep data disagrees, so
-  `tests/single_step.rs` skips those cases (`known_disagreement`).
+  `(dp,X)` pointer in emulation mode with DL != 0: the WDC chip reads the high byte at the next
+  address (Clark section 5.11, and the SingleStep data: no skips); the Ricoh 5A22 wraps it within
+  the page (`Ea::PageWrap`, `Variant::DP_X_INDIRECT_PAGE_WRAP`; the cputest ROM, ares and MesenCE
+  need it). That this is a chip difference is our INFERENCE. `Cpu<Ricoh5A22>` is used for the
+  SNES ROM tests and skips 264 data cases in `tests/single_step.rs` (`known_disagreement`).
+  Do NOT report the data as wrong upstream: it matches Clark (upstream issue #3 is a different
+  case, DL = 0, already fixed).
 - Interrupt behaviour not covered by data (reset, IRQ/NMI, WAI/STP, RDY, branch polling,
   implied-instruction read when an interrupt is pending) follows the datasheet and ares
   (ISC licence; read, not copied). Listed in the README.

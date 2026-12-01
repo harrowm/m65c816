@@ -30,9 +30,9 @@ pub(super) enum Ea {
     /// when the low byte of D is zero, otherwise within bank 0.
     Direct(u16),
     /// Bank 0; the next byte wraps within the page of the address given. This
-    /// is the `(dp,X)` pointer in emulation mode when DL is not zero: its low
-    /// byte is read at D+dp+X, and its high byte one higher but within the page.
-    /// (The `cputest` ROM tests this; the SingleStepTests data has the high
+    /// is the `(dp,X)` pointer in emulation mode when DL is not zero, on the Ricoh 5A22
+    /// only: its low byte is read at D+dp+X, and its high byte one higher but within the page.
+    /// (The `cputest` ROM tests this; the WDC chip and the SingleStepTests data have the high
     /// byte one higher without the wrap.)
     PageWrap(u16),
 }
@@ -130,11 +130,12 @@ impl<V: Variant> Cpu<V> {
                 let dp = self.direct_offset(bus);
                 self.idle_operand(bus);
                 let off = dp.wrapping_add(self.regs.x);
-                let pointer_at = if self.regs.e && self.regs.d & 0xFF != 0 {
-                    Ea::PageWrap(self.regs.d.wrapping_add(off))
-                } else {
-                    Ea::Direct(off)
-                };
+                let pointer_at =
+                    if V::DP_X_INDIRECT_PAGE_WRAP && self.regs.e && self.regs.d & 0xFF != 0 {
+                        Ea::PageWrap(self.regs.d.wrapping_add(off))
+                    } else {
+                        Ea::Direct(off)
+                    };
                 let ptr = self.read_pointer(bus, pointer_at);
                 Ea::Long(dbr | u32::from(ptr))
             }

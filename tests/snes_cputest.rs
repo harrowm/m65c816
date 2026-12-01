@@ -13,7 +13,7 @@ mod common;
 use std::path::Path;
 
 use common::snes::Snes;
-use m65c816::Cpu;
+use m65c816::{Cpu, Ricoh5A22};
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/snes-tests/cputest");
 
@@ -39,7 +39,7 @@ fn snes_cputest_rom() {
         return;
     }
     let mut bus = Snes::new(std::fs::read(rom_path).unwrap());
-    let mut cpu = Cpu::new();
+    let mut cpu = Cpu::<Ricoh5A22>::default();
     cpu.reset(&mut bus);
     loop {
         let pc = cpu.regs.pc;

@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use crate::variant::{Variant, W65C802, W65C816};
+use crate::variant::{Ricoh5A22, Variant, W65C802, W65C816};
 use crate::{Bus, Cpu, Registers};
 
 /// A chip in the 65C816 family.
@@ -13,15 +13,18 @@ pub enum Model {
     Wdc65C816,
     /// The WDC W65C802: a 65C816 with 16 address pins.
     Wdc65C802,
+    /// The Ricoh 5A22 of the Super Nintendo.
+    Ricoh5A22,
 }
 
 impl Model {
-    pub const ALL: &'static [Model] = &[Model::Wdc65C816, Model::Wdc65C802];
+    pub const ALL: &'static [Model] = &[Model::Wdc65C816, Model::Wdc65C802, Model::Ricoh5A22];
 
     pub fn name(self) -> &'static str {
         match self {
             Model::Wdc65C816 => "WDC 65C816",
             Model::Wdc65C802 => "WDC 65C802",
+            Model::Ricoh5A22 => "Ricoh 5A22",
         }
     }
 }
@@ -37,6 +40,7 @@ impl fmt::Display for Model {
 pub enum AnyCpu {
     W65C816(Cpu<W65C816>),
     W65C802(Cpu<W65C802>),
+    Ricoh5A22(Cpu<Ricoh5A22>),
 }
 
 impl AnyCpu {
@@ -44,6 +48,7 @@ impl AnyCpu {
         match model {
             Model::Wdc65C816 => AnyCpu::W65C816(Cpu::default()),
             Model::Wdc65C802 => AnyCpu::W65C802(Cpu::default()),
+            Model::Ricoh5A22 => AnyCpu::Ricoh5A22(Cpu::default()),
         }
     }
 
@@ -51,6 +56,7 @@ impl AnyCpu {
         match self {
             AnyCpu::W65C816(_) => W65C816::MODEL,
             AnyCpu::W65C802(_) => W65C802::MODEL,
+            AnyCpu::Ricoh5A22(_) => Ricoh5A22::MODEL,
         }
     }
 
@@ -58,6 +64,7 @@ impl AnyCpu {
         match self {
             AnyCpu::W65C816(c) => &c.regs,
             AnyCpu::W65C802(c) => &c.regs,
+            AnyCpu::Ricoh5A22(c) => &c.regs,
         }
     }
 
@@ -65,6 +72,7 @@ impl AnyCpu {
         match self {
             AnyCpu::W65C816(c) => &mut c.regs,
             AnyCpu::W65C802(c) => &mut c.regs,
+            AnyCpu::Ricoh5A22(c) => &mut c.regs,
         }
     }
 
@@ -72,6 +80,7 @@ impl AnyCpu {
         match self {
             AnyCpu::W65C816(c) => c.cycles,
             AnyCpu::W65C802(c) => c.cycles,
+            AnyCpu::Ricoh5A22(c) => c.cycles,
         }
     }
 
@@ -79,6 +88,7 @@ impl AnyCpu {
         match self {
             AnyCpu::W65C816(c) => c.reset(bus),
             AnyCpu::W65C802(c) => c.reset(bus),
+            AnyCpu::Ricoh5A22(c) => c.reset(bus),
         }
     }
 
@@ -86,6 +96,7 @@ impl AnyCpu {
         match self {
             AnyCpu::W65C816(c) => c.step(bus),
             AnyCpu::W65C802(c) => c.step(bus),
+            AnyCpu::Ricoh5A22(c) => c.step(bus),
         }
     }
 }

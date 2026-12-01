@@ -1,4 +1,4 @@
-//! The chips this core can be: the [`W65C816`] and the [`W65C802`].
+//! The chips this core can be: the [`W65C816`], the [`W65C802`] and the [`Ricoh5A22`].
 
 use crate::model::Model;
 
@@ -13,6 +13,12 @@ pub trait Variant: sealed::Sealed + Copy + core::fmt::Debug + Default + 'static 
     /// Which address bits reach the bus. The 65C802 has 16 address pins.
     #[doc(hidden)]
     const ADDRESS_MASK: u32;
+    /// In emulation mode with the low byte of D not zero, does the high byte of a
+    /// `(dp,X)` pointer wrap within the page (the Ricoh 5A22, per the SNES test ROMs,
+    /// ares and MesenCE) or come from the next address (Bruce Clark's description of the
+    /// WDC chip, and the SingleStepTests data)?
+    #[doc(hidden)]
+    const DP_X_INDIRECT_PAGE_WRAP: bool = false;
 }
 
 /// The WDC W65C816S: 24 address lines (16 MiB).
@@ -25,7 +31,20 @@ pub struct W65C816;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct W65C802;
 
+/// The Ricoh 5A22 of the Super Nintendo: a 65C816 core with DMA, timers, a multiplier and
+/// refresh beside it (those belong to your machine). The core differs from the WDC chip in
+/// one place we know of: in emulation mode with the low byte of D not zero, the high byte of
+/// a `(dp,X)` pointer is read one byte above the low byte *within the page*, where the WDC
+/// chip reads the next address. The SNES test ROMs (`cputest`, built for the real console)
+/// expect the former; Bruce Clark's description and the SingleStepTests data have the latter.
+///
+/// That the two are different *chips*, and not one source being wrong, is our inference.
+/// Use this for a SNES (and its SA-1, which has the same core).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ricoh5A22;
+
 impl sealed::Sealed for W65C816 {}
+impl sealed::Sealed for Ricoh5A22 {}
 impl sealed::Sealed for W65C802 {}
 
 impl Variant for W65C816 {
@@ -36,4 +55,10 @@ impl Variant for W65C816 {
 impl Variant for W65C802 {
     const MODEL: Model = Model::Wdc65C802;
     const ADDRESS_MASK: u32 = 0xFFFF;
+}
+
+impl Variant for Ricoh5A22 {
+    const MODEL: Model = Model::Ricoh5A22;
+    const ADDRESS_MASK: u32 = 0xFF_FFFF;
+    const DP_X_INDIRECT_PAGE_WRAP: bool = true;
 }

@@ -2,3 +2,5 @@ target/
 testdata/
 Cargo.lock.bak
 .DS_Store
+mutants.out/
+mutants.out.old/

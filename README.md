@@ -16,7 +16,7 @@ A cycle-accurate WDC 65C816 and 65C802 core for emulators, in Rust. The sequel t
 * **Tested against the SingleStepTests 65816 suite**: 5.08 million cases covering all
   256 opcodes in emulation and native mode, checking registers, memory, every cycle's
   address and value, and the VDA, VPA, VPB, RWB and MLB pins. Also Bruce Clark's decimal
-  test, the 12 interrupt scenario runs from MesenCE's checklist (`tests/interrupt_scenarios.rs`), Klaus Dormann's 6502 functional and interrupt tests (in emulation mode), krom's (Peter Lemon's) 23 SNES CPU test ROMs (including `WAI`, `STP` and `BRK`), the `gilyon/snes-tests` `cputest` ROM (4,900 tests of every opcode and addressing mode,
+  test, the 12 interrupt scenario runs from MesenCE's checklist (`tests/interrupt_scenarios.rs`), Klaus Dormann's 6502 functional and interrupt tests (in emulation mode), krom's (Peter Lemon's) 23 SNES CPU test ROMs (including `WAI`, `STP` and `BRK`), the `gilyon/snes-tests` `cputest` ROM, run on the `Ricoh5A22` (4,900 tests of every opcode and addressing mode,
   run on a tiny SNES host), and hand-written tests for reset, IRQ, NMI, `BRK`, `WAI`, `STP`, `RDY`, block
   moves and interrupts, and the 65C802.
 * **`no_std`**, no `unsafe`, no required dependencies. Optional `serde` saves and restores
@@ -73,9 +73,10 @@ polled once per instruction, just before its last cycle, as the chip does. `rdy`
 
 ## Choosing the chip
 
-`Cpu<W65C816>` (the default, `Cpu::new()`) is the W65C816S of the Super Nintendo and the
-Apple IIGS. `Cpu<W65C802>` is the same core with 16 address pins: addresses are masked to
-16 bits before they reach the bus. `AnyCpu::new(Model::Wdc65C802)` chooses at run time.
+`Cpu<W65C816>` (the default, `Cpu::new()`) is the WDC W65C816S of the Apple IIGS. `Cpu<W65C802>`
+is the same core with 16 address pins: addresses are masked to 16 bits before they reach the
+bus. `Cpu<Ricoh5A22>` is the Super Nintendo's chip. `AnyCpu::new(Model::Ricoh5A22)` chooses at
+run time.
 
 ### Which chip is which
 
@@ -83,13 +84,20 @@ Apple IIGS. `Cpu<W65C802>` is the same core with 16 address pins: addresses are 
 |---|---|---|
 | WDC W65C816S | Apple IIGS, SuperCPU, new designs | `Cpu<W65C816>` |
 | WDC W65C802 | 65C02-socket upgrades | `Cpu<W65C802>` |
-| Ricoh 5A22 | Super Nintendo | `Cpu<W65C816>`: the 5A22 is a 65C816 core with DMA, timers, a multiplier and refresh beside it. Those belong to your machine: DMA stalls are `rdy`/`stalled`, the slow/fast memory speed of a cycle follows from `read_opcode`, `read_program` and `read_vector`. |
-| SA-1 | SNES cartridge coprocessor | `Cpu<W65C816>`. Its NMI and IRQ vectors come from SA-1 registers, not memory: return them from `Bus::read_vector`. |
+| Ricoh 5A22 | Super Nintendo | `Cpu<Ricoh5A22>`: a 65C816 core with DMA, timers, a multiplier and refresh beside it. Those belong to your machine: DMA stalls are `rdy`/`stalled`, the slow/fast memory speed of a cycle follows from `read_opcode`, `read_program` and `read_vector`. |
+| SA-1 | SNES cartridge coprocessor | `Cpu<Ricoh5A22>` (the same core as far as we know). Its NMI and IRQ vectors come from SA-1 registers, not memory: return them from `Bus::read_vector`. |
 | Second-source 65C816s (GTE, VLSI...) | 1980s-90s parts | `Cpu<W65C816>`. We know of no software-visible difference, but have not checked. |
 
-There are no separate `Model`s for the 5A22 or the SA-1 because the core does not differ: a
-model with no code behind it would only be a name. If a difference is found, it becomes a new
-`Variant`.
+**The one difference we model between the WDC chip and the 5A22.** In emulation mode, with the
+low byte of D not zero, a `(dp,X)` instruction reads its pointer's high byte one byte above the
+low byte *within the page* on the 5A22, and at the next address on the WDC chip. With
+D=$011A, X=$EE and `lda ($F7,X)`, the low byte is at $02FF: the 5A22 reads the high byte at
+$0200, the WDC chip at $0300.
+The evidence: the `cputest` ROM, written for the real console, and ares and MesenCE all have the
+page wrap; Bruce Clark's description of the WDC chip (section 5.11 of "Investigating the 65C816's
+Operation") and the SingleStepTests data have no wrap. We take that as a difference between
+the chips. That is an inference: it could instead be that one source is wrong, and nobody here
+has compared the two chips on a bench. If you know better, please open an issue.
 
 ## Block moves
 
@@ -118,13 +126,11 @@ the WDC datasheet and the ares core, and are marked as such here.
   (`idle_write_locked`).
 * The 65C802's differences beyond the address pins (no ABORT, no VPB, ...) are not
   modelled.
-* **`(dp,X)` in emulation mode with DL not zero**: the `cputest` ROM (and ares) say the
-  pointer's high byte is read one byte above the low byte *within the page*: with
-  D=$011A, X=$EE and `lda ($F7,X)` the low byte is read at $02FF and the high byte at $0200.
-  The SingleStep data has it at $0300. We follow the ROM, and `tests/single_step.rs` skips
-  the data's cases where the two differ (the pointer's low byte at an address ending in $FF):
-  264 of the 80,000 emulation-mode `(dp,X)` cases. MesenCE's test harness found the same
-  divergence and excludes the same 264.
+* **`(dp,X)` in emulation mode with DL not zero** is the one place the 5A22 and the WDC chip
+  differ here (see "Choosing the chip"). The SingleStep data agrees with the WDC chip, so
+  `Cpu<W65C816>` passes every case; `Cpu<Ricoh5A22>` differs from it in 264 of the 80,000
+  emulation-mode `(dp,X)` cases (the pointer's low byte at an address ending in $FF), which
+  `tests/single_step.rs` skips for that chip. MesenCE's harness excludes the same 264.
 * **`WDM`**: the SingleStep data has an internal cycle for the second byte; ares and MesenCE
   fetch it as an operand byte. We follow the data. It changes only which cycle kind a slow
   memory sees.
