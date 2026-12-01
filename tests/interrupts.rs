@@ -605,3 +605,65 @@ fn the_65c802_reports_stalled_addresses_within_16_bits() {
         [(0x0200, false), (0x0201, false), (0x0010, true)]
     );
 }
+
+// ---- Found by mutation testing: the first cycle of a hardware interrupt. ----
+
+/// Records the kind and address of every bus cycle, runs NOPs, and has an IRQ line.
+struct IrqTrace {
+    cycles: Vec<(&'static str, u32)>,
+}
+
+impl Bus for IrqTrace {
+    fn read(&mut self, addr: u32) -> u8 {
+        self.cycles.push(("read", addr));
+        0xEA
+    }
+    fn write(&mut self, addr: u32, _value: u8) {
+        self.cycles.push(("write", addr));
+    }
+    fn read_opcode(&mut self, addr: u32) -> u8 {
+        self.cycles.push(("opcode", addr));
+        0xEA
+    }
+    fn read_program(&mut self, addr: u32) -> u8 {
+        self.cycles.push(("program", addr));
+        0xEA
+    }
+    fn idle(&mut self, addr: u32) {
+        self.cycles.push(("idle", addr));
+    }
+    fn read_vector(&mut self, addr: u32) -> u8 {
+        self.cycles.push(("vector", addr));
+        0
+    }
+    fn irq_asserted(&mut self) -> bool {
+        true
+    }
+}
+
+/// The address of the first bus cycle of an IRQ entry, with the program bank at $12.
+fn first_irq_cycle<V: m65c816::Variant>(mut cpu: Cpu<V>) -> (&'static str, u32) {
+    let mut bus = IrqTrace { cycles: Vec::new() };
+    cpu.regs.pbr = 0x12;
+    cpu.regs.pc = 0x0200;
+    cpu.regs.set_flag(flags::IRQ_DISABLE, false);
+    cpu.step(&mut bus); // a NOP: its poll sees the IRQ
+    assert!(!cpu.took_interrupt());
+    bus.cycles.clear();
+    cpu.step(&mut bus);
+    assert!(cpu.took_interrupt());
+    bus.cycles[0]
+}
+
+#[test]
+fn a_hardware_interrupt_starts_with_a_program_read_at_pbr_and_pc() {
+    assert_eq!(first_irq_cycle(Cpu::new()), ("program", 0x12_0201));
+}
+
+#[test]
+fn a_hardware_interrupt_on_the_65c802_reads_within_16_bits() {
+    assert_eq!(
+        first_irq_cycle(Cpu::<W65C802>::default()),
+        ("program", 0x0201)
+    );
+}

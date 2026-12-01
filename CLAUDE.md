@@ -68,13 +68,16 @@ cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # flo
 ## Not done yet
 
 - ABORT, NMI hijacking, 65C802 pin differences (see README). A change to the README or CLAUDE.md reaches crates.io only with the next version.
-- Mutation testing (cargo-mutants) is unfinished; the last four commits tagged "found by mutation
-  testing" came from it. A full run is too slow (~1 min per mutant, each rebuilds). Last try:
-  `LIMIT=500 cargo mutants -f src/control.rs -f src/addressing.rs -f src/registers.rs -- --release
-  --all-features --test single_step` (LIMIT=500 = 1/20 of the SingleStep data; 277 mutants). Stopped
-  after 18: 15 caught, 3 missed, all three equivalent (`|` vs `^` on non-overlapping bits in
-  `ea_at`, addressing.rs:46, 49, 54). To do: finish control.rs/addressing.rs/registers.rs (use
-  `--shard k/n` to split), then the other files; exclude the equivalent `ea_at` mutants.
+- Mutation testing (cargo-mutants), unfinished. `src/control.rs` is DONE (145 mutants): one real gap
+  (the address of a hardware interrupt's first cycle), now tested. The other misses are equivalent:
+  `|` vs `^` on non-overlapping bits (`push`, `pull`, `fix_stack`, `p_changed`, `stack_op`,
+  `block_move`, `ea_at`), and `p | BREAK & MEMORY` in `interrupt_sequence` (precedence makes it
+  `p`, and P already has bits 4 and 5 in emulation mode). To do: `addressing.rs` (3 equivalent misses
+  in `ea_at` so far, 18 of ~130 done), `registers.rs`, then the other files.
+  Speed: ~1 min per mutant, each rebuilds (~100 s build). Run with `LIMIT=500` (1/20 of SingleStep)
+  and `-- --release --all-features --test single_step`, then re-run the survivors with the whole
+  suite (no LIMIT, no `--test`), because the data has no WAI/STP/interrupt cases and the other
+  test files cover those. Use `--re 'file\.rs:(line|line):'` to pick mutants, `--shard k/n` to split.
 - Ideas: a first machine (CPU-only SNES harness, F256-like flat machine).
 
 ## Working agreements with the owner
