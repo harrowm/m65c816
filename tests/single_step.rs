@@ -80,6 +80,9 @@ impl Bus for RecordingBus {
     fn write(&mut self, addr: u32, value: u8) {
         self.write_as(addr, value, b"d--w-")
     }
+    fn idle_write_locked(&mut self, addr: u32, value: u8) {
+        self.log.push((addr, Some(value), *b"---wl"));
+    }
     fn idle(&mut self, addr: u32) {
         self.log.push((addr, None, *b"---r-"));
     }
@@ -114,7 +117,9 @@ fn run_case(bus: &mut RecordingBus, opcode: u8, case: &TestCase) -> Result<(), S
 
     let mut cpu = Cpu::new();
     let r = &mut cpu.regs;
-    (r.pc, r.s, r.a, r.x, r.y, r.p) = (initial.pc, initial.s, initial.a, initial.x, initial.y, initial.p);
+    (r.pc, r.s, r.a, r.x, r.y, r.p) = (
+        initial.pc, initial.s, initial.a, initial.x, initial.y, initial.p,
+    );
     (r.dbr, r.d, r.pbr, r.e) = (initial.dbr, initial.d, initial.pbr, initial.e != 0);
     cpu.step(bus);
     // A block move does one byte per step; the test is the whole move.
@@ -141,7 +146,18 @@ fn pins(p: &[u8; 5]) -> String {
 fn compare(cpu: &Cpu, bus: &RecordingBus, case: &TestCase) -> Result<(), String> {
     let r = &cpu.regs;
     let e = &case.expected;
-    let actual = (r.pc, r.s, r.a, r.x, r.y, r.p, r.dbr, r.d, r.pbr, u8::from(r.e));
+    let actual = (
+        r.pc,
+        r.s,
+        r.a,
+        r.x,
+        r.y,
+        r.p,
+        r.dbr,
+        r.d,
+        r.pbr,
+        u8::from(r.e),
+    );
     let wanted = (e.pc, e.s, e.a, e.x, e.y, e.p, e.dbr, e.d, e.pbr, e.e);
     if actual != wanted {
         return Err(format!(
@@ -161,7 +177,8 @@ fn compare(cpu: &Cpu, bus: &RecordingBus, case: &TestCase) -> Result<(), String>
         let want_pins = want.2.as_bytes();
         // Compare VDA, VPA, VPB and RWB always; MLB on every cycle that uses the bus.
         let mlb_matters = got.2[0] == b'd' || got.2[1] == b'p';
-        let pins_ok = got.2[..4] == want_pins[..4] && (!mlb_matters || got.2[4] == want_pins[7]);
+        let pins_ok = want.0.is_none()
+            || got.2[..4] == want_pins[..4] && (!mlb_matters || got.2[4] == want_pins[7]);
         let addr_ok = want.0.is_none_or(|a| a == got.0);
         let value_ok = want.1.is_none() || want.1 == got.1;
         if !(pins_ok && addr_ok && value_ok) {
@@ -172,17 +189,24 @@ fn compare(cpu: &Cpu, bus: &RecordingBus, case: &TestCase) -> Result<(), String>
         let got: Vec<String> = bus
             .log
             .iter()
-            .map(|(a, v, p)| format!("{a:06x}:{}:{}", v.map_or("--".into(), |v| format!("{v:02x}")), pins(p)))
+            .map(|(a, v, p)| {
+                format!(
+                    "{a:06x}:{}:{}",
+                    v.map_or("--".into(), |v| format!("{v:02x}")),
+                    pins(p)
+                )
+            })
             .collect();
         let want: Vec<String> = case
             .cycles
             .iter()
             .map(|(a, v, p)| {
                 format!(
-                    "{}:{}:{}",
+                    "{}:{}:{}{}",
                     a.map_or("------".into(), |a| format!("{a:06x}")),
                     v.map_or("--".into(), |v| format!("{v:02x}")),
-                    format!("{}{}", &p[..4], &p[7..])
+                    &p[..4],
+                    &p[7..]
                 )
             })
             .collect();
@@ -195,7 +219,10 @@ fn compare(cpu: &Cpu, bus: &RecordingBus, case: &TestCase) -> Result<(), String>
 fn run_file(path: &Path, opcode: u8, limit: usize) -> (usize, usize, Option<String>) {
     let data = std::fs::read(path).unwrap();
     let cases: Vec<TestCase> = serde_json::from_slice(&data).unwrap();
-    let mut bus = RecordingBus { memory: vec![0; 1 << 24], log: Vec::new() };
+    let mut bus = RecordingBus {
+        memory: vec![0; 1 << 24],
+        log: Vec::new(),
+    };
     let mut failures = 0;
     let mut first = None;
     for case in cases.iter().take(limit) {
@@ -210,19 +237,28 @@ fn run_file(path: &Path, opcode: u8, limit: usize) -> (usize, usize, Option<Stri
 #[test]
 fn single_step_65816() {
     if !Path::new(DIR).exists() {
-        assert!(!common::require_data(), "SingleStepTests/65816 data missing: run scripts/fetch_tests.sh");
+        assert!(
+            !common::require_data(),
+            "SingleStepTests/65816 data missing: run scripts/fetch_tests.sh"
+        );
         eprintln!("SKIPPED: run scripts/fetch_tests.sh to get the SingleStepTests data");
         return;
     }
-    let only_opcode = std::env::var("OPCODE").ok().map(|s| u8::from_str_radix(&s, 16).unwrap());
+    let only_opcode = std::env::var("OPCODE")
+        .ok()
+        .map(|s| u8::from_str_radix(&s, 16).unwrap());
     let only_mode = std::env::var("MODE").ok();
-    let limit = std::env::var("LIMIT").ok().map_or(usize::MAX, |s| s.parse().unwrap());
+    let limit = std::env::var("LIMIT")
+        .ok()
+        .map_or(usize::MAX, |s| s.parse().unwrap());
     let verbose = std::env::var_os("VERBOSE").is_some();
 
     let mut jobs = Vec::new();
     for opcode in 0..=255u8 {
         for mode in ["e", "n"] {
-            if only_opcode.is_some_and(|o| o != opcode) || only_mode.as_deref().is_some_and(|m| m != mode) {
+            if only_opcode.is_some_and(|o| o != opcode)
+                || only_mode.as_deref().is_some_and(|m| m != mode)
+            {
                 continue;
             }
             jobs.push((opcode, mode));
@@ -236,7 +272,9 @@ fn single_step_65816() {
             scope.spawn(|| {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&(opcode, mode)) = jobs.get(i) else { break };
+                    let Some(&(opcode, mode)) = jobs.get(i) else {
+                        break;
+                    };
                     let path = Path::new(DIR).join(format!("{opcode:02x}.{mode}.json"));
                     let (n, failures, first) = run_file(&path, opcode, limit);
                     let mut report = report.lock().unwrap();

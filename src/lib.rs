@@ -27,10 +27,10 @@ use serde::{Deserialize, Serialize};
 mod addressing;
 pub mod bus;
 mod control;
+mod instructions;
 pub mod model;
 pub mod opcodes;
 pub mod registers;
-mod instructions;
 pub mod variant;
 
 pub use bus::{Bus, RamBus};
@@ -210,7 +210,11 @@ impl<V: Variant> Cpu<V> {
 
     fn take_interrupt(&mut self, bus: &mut impl Bus, emulation_vector: u32, native_vector: u32) {
         self.interrupt_taken = true;
-        let vector = if self.regs.e { emulation_vector } else { native_vector };
+        let vector = if self.regs.e {
+            emulation_vector
+        } else {
+            native_vector
+        };
         self.interrupt_sequence(bus, vector, false);
         self.irq_disable_at_poll = true;
     }
@@ -272,7 +276,11 @@ impl<V: Variant> Cpu<V> {
             MVN | MVP => self.block_move(bus, mnemonic),
             WAI | STP => self.wait_or_stop(bus, mnemonic),
             WDM => {
-                self.fetch_last(bus);
+                // The second byte is not read: an internal cycle at its address.
+                self.poll(bus);
+                let addr = self.regs.pc24();
+                self.regs.pc = self.regs.pc.wrapping_add(1);
+                self.idle(bus, addr);
             }
             PHA | PHX | PHY | PHP | PHB | PHD | PHK | PLA | PLX | PLY | PLP | PLB | PLD | PEA
             | PEI | PER => self.stack_op(bus, mnemonic, mode),
@@ -341,11 +349,22 @@ impl<V: Variant> Cpu<V> {
         self.idle(bus, self.regs.pc24());
     }
 
+    fn idle_write_locked(&mut self, bus: &mut impl Bus, addr: u32, value: u8) {
+        self.wait_while_not_ready(bus, addr, true);
+        self.cycles += 1;
+        bus.idle_write_locked(addr & V::ADDRESS_MASK, value);
+    }
+
+    /// The address of the last operand byte read (PC - 1, within the bank).
+    fn operand_addr(&self) -> u32 {
+        u32::from(self.regs.pbr) << 16 | u32::from(self.regs.pc.wrapping_sub(1))
+    }
+
     /// An internal cycle after an operand byte: the address pins still show
     /// that byte (PC - 1). SingleStep data shows this for direct, indexed
     /// and stack-relative modes.
     fn idle_operand(&mut self, bus: &mut impl Bus) {
-        self.idle(bus, self.regs.pc24().wrapping_sub(1) & 0xFF_FFFF);
+        self.idle(bus, self.operand_addr());
     }
 
     /// The read cycle that fetches an opcode: `SYNC` is high.

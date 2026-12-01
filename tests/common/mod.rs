@@ -10,7 +10,11 @@ pub fn require_data() -> bool {
 pub fn record_cases(n: usize) {
     use std::io::Write;
     if let Some(path) = std::env::var_os("CASE_COUNT_FILE") {
-        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(path)
+        {
             let _ = writeln!(f, "{n}");
         }
     }

@@ -29,9 +29,6 @@ pub(super) enum Ea {
     /// A direct page offset (bank 0). Wraps within the page in emulation mode
     /// when the low byte of D is zero, otherwise within bank 0.
     Direct(u16),
-    /// Bank 0, the page of the address kept and its low byte wrapping (the
-    /// `(dp,X)` pointer of emulation mode when DL is not zero).
-    PageWrap(u16),
 }
 
 impl<V: Variant> Cpu<V> {
@@ -47,7 +44,6 @@ impl<V: Variant> Cpu<V> {
                     u32::from(self.regs.d.wrapping_add(off).wrapping_add(i))
                 }
             }
-            Ea::PageWrap(base) => u32::from(base & 0xFF00 | (base.wrapping_add(i) & 0xFF)),
         }
     }
 
@@ -103,7 +99,11 @@ impl<V: Variant> Cpu<V> {
             Mode::DirectX | Mode::DirectY => {
                 let dp = self.direct_offset(bus);
                 self.idle_operand(bus);
-                let index = if mode == Mode::DirectX { self.regs.x } else { self.regs.y };
+                let index = if mode == Mode::DirectX {
+                    self.regs.x
+                } else {
+                    self.regs.y
+                };
                 Ea::Direct(dp.wrapping_add(index))
             }
             Mode::DirectIndirect => {
@@ -115,12 +115,7 @@ impl<V: Variant> Cpu<V> {
                 let dp = self.direct_offset(bus);
                 self.idle_operand(bus);
                 let off = dp.wrapping_add(self.regs.x);
-                let pointer_at = if self.regs.e && self.regs.d & 0xFF != 0 {
-                    Ea::PageWrap(self.regs.d.wrapping_add(off))
-                } else {
-                    Ea::Direct(off)
-                };
-                let ptr = self.read_pointer(bus, pointer_at);
+                let ptr = self.read_pointer(bus, Ea::Direct(off));
                 Ea::Long(dbr | u32::from(ptr))
             }
             Mode::DirectIndirectY => {
@@ -146,7 +141,11 @@ impl<V: Variant> Cpu<V> {
             }
             Mode::AbsoluteX | Mode::AbsoluteY => {
                 let addr = self.fetch_u16(bus);
-                let index = if mode == Mode::AbsoluteX { self.regs.x } else { self.regs.y };
+                let index = if mode == Mode::AbsoluteX {
+                    self.regs.x
+                } else {
+                    self.regs.y
+                };
                 let base = dbr | u32::from(addr);
                 let indexed = base.wrapping_add(u32::from(index)) & 0xFF_FFFF;
                 self.index_cycle(bus, base, indexed, access);
@@ -165,8 +164,9 @@ impl<V: Variant> Cpu<V> {
             Mode::StackRelativeIndirectY => {
                 let offset = u16::from(self.fetch(bus));
                 self.idle_operand(bus);
-                let ptr = self.read_pointer(bus, Ea::Bank(0, self.regs.s.wrapping_add(offset)));
-                self.idle_operand(bus);
+                let pointer_at = Ea::Bank(0, self.regs.s.wrapping_add(offset));
+                let ptr = self.read_pointer(bus, pointer_at);
+                self.idle(bus, self.ea_at(pointer_at, 1));
                 let base = dbr | u32::from(ptr);
                 Ea::Long(base.wrapping_add(u32::from(self.regs.y)) & 0xFF_FFFF)
             }
@@ -213,11 +213,17 @@ impl<V: Variant> Cpu<V> {
         op: impl FnOnce(&mut Self, u16) -> u16,
     ) {
         let low = self.read_locked(bus, self.ea_at(ea, 0));
+        let old_low = low;
         let mut value = u16::from(low);
         if wide {
             value |= u16::from(self.read_locked(bus, self.ea_at(ea, 1))) << 8;
         }
-        self.idle(bus, self.ea_at(ea, u16::from(wide)));
+        let at = self.ea_at(ea, u16::from(wide));
+        if self.regs.e {
+            self.idle_write_locked(bus, at, old_low);
+        } else {
+            self.idle(bus, at);
+        }
         let [low, high] = op(self, value).to_le_bytes();
         if wide {
             self.write_locked(bus, self.ea_at(ea, 1), high);

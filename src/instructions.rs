@@ -17,17 +17,26 @@ impl<V: Variant> Cpu<V> {
     pub(super) fn set_nz(&mut self, value: u16, wide: bool) {
         let value = u32::from(value) & Self::mask(wide);
         self.regs.set_flag(flags::ZERO, value == 0);
-        self.regs.set_flag(flags::NEGATIVE, value & Self::sign_bit(wide) != 0);
+        self.regs
+            .set_flag(flags::NEGATIVE, value & Self::sign_bit(wide) != 0);
     }
 
     /// Store into A: with an 8-bit accumulator only the low byte changes.
     fn set_a(&mut self, value: u16, wide: bool) {
-        self.regs.a = if wide { value } else { (self.regs.a & 0xFF00) | (value & 0xFF) };
+        self.regs.a = if wide {
+            value
+        } else {
+            (self.regs.a & 0xFF00) | (value & 0xFF)
+        };
         self.set_nz(value, wide);
     }
 
     fn adc(&mut self, data: u16, wide: bool) {
-        let a = i32::from(if wide { self.regs.a } else { self.regs.a & 0xFF });
+        let a = i32::from(if wide {
+            self.regs.a
+        } else {
+            self.regs.a & 0xFF
+        });
         let data = i32::from(data);
         let carry = i32::from(self.regs.flag(flags::CARRY));
         let decimal = self.regs.flag(flags::DECIMAL);
@@ -48,19 +57,25 @@ impl<V: Variant> Cpu<V> {
             }
         }
         let sign = Self::sign_bit(wide) as i32;
-        self.regs.set_flag(flags::OVERFLOW, !(a ^ data) & (a ^ r) & sign != 0);
+        self.regs
+            .set_flag(flags::OVERFLOW, !(a ^ data) & (a ^ r) & sign != 0);
         if decimal {
             let sh = 4 * (nibbles - 1);
             if r > (9 << sh) | ((1 << sh) - 1) {
                 r += 6 << sh;
             }
         }
-        self.regs.set_flag(flags::CARRY, r > Self::mask(wide) as i32);
+        self.regs
+            .set_flag(flags::CARRY, r > Self::mask(wide) as i32);
         self.set_a(r as u16, wide);
     }
 
     fn sbc(&mut self, data: u16, wide: bool) {
-        let a = i32::from(if wide { self.regs.a } else { self.regs.a & 0xFF });
+        let a = i32::from(if wide {
+            self.regs.a
+        } else {
+            self.regs.a & 0xFF
+        });
         let data = i32::from(!data & Self::mask(wide) as u16);
         let carry = i32::from(self.regs.flag(flags::CARRY));
         let decimal = self.regs.flag(flags::DECIMAL);
@@ -72,7 +87,7 @@ impl<V: Variant> Cpu<V> {
             r = (a & 0xF) + (data & 0xF) + carry;
             for k in 0..nibbles - 1 {
                 let sh = 4 * k;
-                if r <= (1 << (sh + 4)) - 1 {
+                if r < (1 << (sh + 4)) {
                     r -= 6 << sh;
                 }
                 let c = i32::from(r > (1 << (sh + 4)) - 1);
@@ -81,14 +96,16 @@ impl<V: Variant> Cpu<V> {
             }
         }
         let sign = Self::sign_bit(wide) as i32;
-        self.regs.set_flag(flags::OVERFLOW, !(a ^ data) & (a ^ r) & sign != 0);
+        self.regs
+            .set_flag(flags::OVERFLOW, !(a ^ data) & (a ^ r) & sign != 0);
         if decimal {
             let sh = 4 * (nibbles - 1);
             if r <= Self::mask(wide) as i32 {
                 r -= 0x60 << (sh - 4);
             }
         }
-        self.regs.set_flag(flags::CARRY, r > Self::mask(wide) as i32);
+        self.regs
+            .set_flag(flags::CARRY, r > Self::mask(wide) as i32);
         self.set_a(r as u16, wide);
     }
 
@@ -128,9 +145,17 @@ impl<V: Variant> Cpu<V> {
             INC => value.wrapping_add(1),
             DEC => value.wrapping_sub(1),
             TSB | TRB => {
-                let a = if wide { self.regs.a } else { self.regs.a & 0xFF };
+                let a = if wide {
+                    self.regs.a
+                } else {
+                    self.regs.a & 0xFF
+                };
                 self.regs.set_flag(flags::ZERO, value & a == 0);
-                return if mnemonic == TSB { value | a } else { value & !a } & mask;
+                return if mnemonic == TSB {
+                    value | a
+                } else {
+                    value & !a
+                } & mask;
             }
             _ => unreachable!("{mnemonic:?} is not a read-modify-write"),
         } & mask;
@@ -177,12 +202,17 @@ impl<V: Variant> Cpu<V> {
                 self.set_nz(value, wide);
             }
             BIT => {
-                let a = if wide { self.regs.a } else { self.regs.a & 0xFF };
+                let a = if wide {
+                    self.regs.a
+                } else {
+                    self.regs.a & 0xFF
+                };
                 self.regs.set_flag(flags::ZERO, value & a == 0);
                 if !matches!(mode, Mode::ImmediateM) {
                     let sign = Self::sign_bit(wide) as u16;
                     self.regs.set_flag(flags::NEGATIVE, value & sign != 0);
-                    self.regs.set_flag(flags::OVERFLOW, value & (sign >> 1) != 0);
+                    self.regs
+                        .set_flag(flags::OVERFLOW, value & (sign >> 1) != 0);
                 }
             }
             _ => unreachable!("{mnemonic:?} is not a read instruction"),
@@ -205,7 +235,9 @@ impl<V: Variant> Cpu<V> {
     pub(super) fn modify_op(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic, mode: Mode) {
         let wide = !self.regs.m8();
         let ea = self.operand(bus, mode, Access::Modify);
-        self.modify(bus, ea, wide, |cpu, value| cpu.alu_modify(mnemonic, value, wide));
+        self.modify(bus, ea, wide, |cpu, value| {
+            cpu.alu_modify(mnemonic, value, wide)
+        });
     }
 
     /// Update X or Y after a load or transfer: an 8-bit register has a zero
@@ -242,7 +274,11 @@ impl<V: Variant> Cpu<V> {
             ASL | LSR | ROL | ROR | INC | DEC => {
                 let value = self.regs.a;
                 let result = self.alu_modify(mnemonic, value, m_wide);
-                self.regs.a = if m_wide { result } else { (value & 0xFF00) | result };
+                self.regs.a = if m_wide {
+                    result
+                } else {
+                    (value & 0xFF00) | result
+                };
             }
             INX => {
                 let v = self.regs.x.wrapping_add(1);

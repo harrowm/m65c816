@@ -57,6 +57,15 @@ pub trait Bus {
         self.write(addr, value);
     }
 
+    /// The internal cycle of a read-modify-write instruction in emulation
+    /// mode, in which the chip writes the unmodified value back (`VDA` and
+    /// `VPA` low, `RWB` low, `MLB` low). The default treats it as an idle
+    /// cycle; a machine that cares can see the write here.
+    fn idle_write_locked(&mut self, addr: u32, value: u8) {
+        self.idle(addr);
+        let _ = value;
+    }
+
     /// Is the (level-triggered, active) IRQ line being held asserted? The CPU
     /// asks once per instruction, just before its last cycle.
     fn irq_asserted(&mut self) -> bool {

@@ -14,12 +14,20 @@ impl<V: Variant> Cpu<V> {
     fn push(&mut self, bus: &mut impl Bus, value: u8) {
         let s = self.regs.s;
         self.write(bus, u32::from(s), value);
-        self.regs.s = if self.regs.e { (s & 0xFF00) | (s.wrapping_sub(1) & 0xFF) } else { s.wrapping_sub(1) };
+        self.regs.s = if self.regs.e {
+            (s & 0xFF00) | (s.wrapping_sub(1) & 0xFF)
+        } else {
+            s.wrapping_sub(1)
+        };
     }
 
     fn pull(&mut self, bus: &mut impl Bus) -> u8 {
         let s = self.regs.s;
-        self.regs.s = if self.regs.e { (s & 0xFF00) | (s.wrapping_add(1) & 0xFF) } else { s.wrapping_add(1) };
+        self.regs.s = if self.regs.e {
+            (s & 0xFF00) | (s.wrapping_add(1) & 0xFF)
+        } else {
+            s.wrapping_add(1)
+        };
         self.read(bus, u32::from(self.regs.s))
     }
 
@@ -91,8 +99,12 @@ impl<V: Variant> Cpu<V> {
             }
             PLA | PLX | PLY => {
                 self.idle_pc(bus);
-                self.idle(bus, u32::from(self.regs.s));
-                let wide = if mnemonic == PLA { !self.regs.m8() } else { !self.regs.x8() };
+                self.idle_pc(bus);
+                let wide = if mnemonic == PLA {
+                    !self.regs.m8()
+                } else {
+                    !self.regs.x8()
+                };
                 let value = if wide {
                     let low = self.pull(bus);
                     self.poll(bus);
@@ -103,7 +115,11 @@ impl<V: Variant> Cpu<V> {
                 };
                 match mnemonic {
                     PLA => {
-                        self.regs.a = if wide { value } else { (self.regs.a & 0xFF00) | value };
+                        self.regs.a = if wide {
+                            value
+                        } else {
+                            (self.regs.a & 0xFF00) | value
+                        };
                     }
                     PLX => self.regs.x = value,
                     _ => self.regs.y = value,
@@ -112,14 +128,14 @@ impl<V: Variant> Cpu<V> {
             }
             PLP => {
                 self.idle_pc(bus);
-                self.idle(bus, u32::from(self.regs.s));
+                self.idle_pc(bus);
                 self.poll(bus);
                 self.regs.p = self.pull(bus);
                 self.p_changed();
             }
             PLB => {
                 self.idle_pc(bus);
-                self.idle(bus, u32::from(self.regs.s));
+                self.idle_pc(bus);
                 self.poll(bus);
                 self.regs.dbr = self.pull_new(bus);
                 self.set_nz(u16::from(self.regs.dbr), false);
@@ -127,7 +143,7 @@ impl<V: Variant> Cpu<V> {
             }
             PLD => {
                 self.idle_pc(bus);
-                self.idle(bus, u32::from(self.regs.s));
+                self.idle_pc(bus);
                 let low = self.pull_new(bus);
                 self.poll(bus);
                 self.regs.d = u16::from_le_bytes([low, self.pull_new(bus)]);
@@ -152,7 +168,7 @@ impl<V: Variant> Cpu<V> {
             }
             PER => {
                 let offset = u16::from_le_bytes([self.fetch(bus), self.fetch(bus)]);
-                self.idle_pc(bus);
+                self.idle_operand(bus);
                 let value = self.regs.pc.wrapping_add(offset);
                 self.push_new(bus, (value >> 8) as u8);
                 self.poll(bus);
@@ -167,14 +183,14 @@ impl<V: Variant> Cpu<V> {
     fn operand_direct_pointer(&mut self, bus: &mut impl Bus, _mode: Mode) -> Ea {
         let dp = u16::from(self.fetch(bus));
         if self.regs.d & 0xFF != 0 {
-            self.idle_pc(bus);
+            self.idle_operand(bus);
         }
         Ea::Bank(0, self.regs.d.wrapping_add(dp))
     }
 
     pub(super) fn set_reset_p(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic) {
         let mask = self.fetch(bus);
-        self.idle_last(bus, self.regs.pc24());
+        self.idle_last(bus, self.operand_addr());
         if mnemonic == Mnemonic::REP {
             self.regs.p &= !mask;
         } else {
@@ -208,16 +224,15 @@ impl<V: Variant> Cpu<V> {
         let offset = self.fetch(bus) as i8;
         let target = self.regs.pc.wrapping_add(offset as u16);
         if self.regs.e && (target ^ self.regs.pc) & 0xFF00 != 0 {
-            let wrong = u32::from(self.regs.pbr) << 16 | u32::from(self.regs.pc & 0xFF00 | target & 0xFF);
-            self.idle(bus, wrong);
+            self.idle_operand(bus);
         }
-        self.idle_last(bus, self.regs.pc24());
+        self.idle_last(bus, self.operand_addr());
         self.regs.pc = target;
     }
 
     pub(super) fn branch_long(&mut self, bus: &mut impl Bus) {
         let offset = u16::from_le_bytes([self.fetch(bus), self.fetch(bus)]);
-        self.idle_last(bus, self.regs.pc24());
+        self.idle_last(bus, self.operand_addr());
         self.regs.pc = self.regs.pc.wrapping_add(offset);
     }
 
@@ -252,7 +267,7 @@ impl<V: Variant> Cpu<V> {
             }
             Mode::AbsoluteXIndirect => {
                 let pointer = u16::from_le_bytes([low, self.fetch(bus)]);
-                self.idle_pc(bus);
+                self.idle_operand(bus);
                 let ea = Ea::Bank(self.regs.pbr, pointer.wrapping_add(self.regs.x));
                 let lo = self.read(bus, self.ea_at(ea, 0));
                 self.poll(bus);
@@ -268,7 +283,7 @@ impl<V: Variant> Cpu<V> {
         match (mnemonic, mode) {
             (Mnemonic::JSR, Mode::Absolute) => {
                 let high = self.fetch(bus);
-                self.idle_pc(bus);
+                self.idle_operand(bus);
                 let ret = self.regs.pc.wrapping_sub(1);
                 self.push(bus, (ret >> 8) as u8);
                 self.poll(bus);
@@ -278,7 +293,7 @@ impl<V: Variant> Cpu<V> {
             (Mnemonic::JSL, _) => {
                 let high = self.fetch(bus);
                 self.push_new(bus, self.regs.pbr);
-                self.idle_pc(bus);
+                self.idle(bus, u32::from(self.regs.s.wrapping_add(1)));
                 let bank = self.fetch(bus);
                 let ret = self.regs.pc.wrapping_sub(1);
                 self.push_new(bus, (ret >> 8) as u8);
@@ -293,7 +308,7 @@ impl<V: Variant> Cpu<V> {
                 self.push_new(bus, (self.regs.pc >> 8) as u8);
                 self.push_new(bus, self.regs.pc as u8);
                 let high = self.fetch(bus);
-                self.idle_pc(bus);
+                self.idle_operand(bus);
                 let pointer = u16::from_le_bytes([low, high]);
                 let ea = Ea::Bank(self.regs.pbr, pointer.wrapping_add(self.regs.x));
                 let lo = self.read(bus, self.ea_at(ea, 0));
@@ -307,7 +322,7 @@ impl<V: Variant> Cpu<V> {
 
     pub(super) fn rts(&mut self, bus: &mut impl Bus) {
         self.idle_pc(bus);
-        self.idle(bus, u32::from(self.regs.s));
+        self.idle_pc(bus);
         let low = self.pull(bus);
         let high = self.pull(bus);
         self.idle_last(bus, u32::from(self.regs.s));
@@ -316,7 +331,7 @@ impl<V: Variant> Cpu<V> {
 
     pub(super) fn rtl(&mut self, bus: &mut impl Bus) {
         self.idle_pc(bus);
-        self.idle(bus, u32::from(self.regs.s));
+        self.idle_pc(bus);
         let low = self.pull_new(bus);
         let high = self.pull_new(bus);
         self.poll(bus);
@@ -328,7 +343,7 @@ impl<V: Variant> Cpu<V> {
 
     pub(super) fn rti(&mut self, bus: &mut impl Bus) {
         self.idle_pc(bus);
-        self.idle(bus, u32::from(self.regs.s));
+        self.idle_pc(bus);
         self.regs.p = self.pull(bus);
         self.p_changed();
         let low = self.pull(bus);
