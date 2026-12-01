@@ -5,23 +5,27 @@ use super::opcodes::{Mnemonic, Mode};
 use super::{Bus, Cpu, Variant, flags};
 
 impl<V: Variant> Cpu<V> {
+    #[inline(always)]
     fn sign_bit(wide: bool) -> u32 {
         if wide { 0x8000 } else { 0x80 }
     }
 
+    #[inline(always)]
     fn mask(wide: bool) -> u32 {
         if wide { 0xFFFF } else { 0xFF }
     }
 
-    /// Set N and Z from a result of the given width.
+    /// Set N and Z from a result of the given width (without branches).
+    #[inline(always)]
     pub(super) fn set_nz(&mut self, value: u16, wide: bool) {
-        let value = u32::from(value) & Self::mask(wide);
-        self.regs.set_flag(flags::ZERO, value == 0);
-        self.regs
-            .set_flag(flags::NEGATIVE, value & Self::sign_bit(wide) != 0);
+        let (zero_mask, sign_shift) = if wide { (0xFFFF, 15) } else { (0xFF, 7) };
+        let zero = u8::from(value & zero_mask == 0) * flags::ZERO;
+        let negative = ((value >> sign_shift) & 1) as u8 * flags::NEGATIVE;
+        self.regs.p = self.regs.p & !(flags::ZERO | flags::NEGATIVE) | zero | negative;
     }
 
     /// Store into A: with an 8-bit accumulator only the low byte changes.
+    #[inline(always)]
     fn set_a(&mut self, value: u16, wide: bool) {
         self.regs.a = if wide {
             value
@@ -31,6 +35,7 @@ impl<V: Variant> Cpu<V> {
         self.set_nz(value, wide);
     }
 
+    #[inline(always)]
     fn adc(&mut self, data: u16, wide: bool) {
         let a = i32::from(if wide {
             self.regs.a
@@ -70,6 +75,7 @@ impl<V: Variant> Cpu<V> {
         self.set_a(r as u16, wide);
     }
 
+    #[inline(always)]
     fn sbc(&mut self, data: u16, wide: bool) {
         let a = i32::from(if wide {
             self.regs.a
@@ -109,6 +115,7 @@ impl<V: Variant> Cpu<V> {
         self.set_a(r as u16, wide);
     }
 
+    #[inline(always)]
     fn compare(&mut self, register: u16, data: u16, wide: bool) {
         let mask = Self::mask(wide);
         let register = u32::from(register) & mask;
@@ -118,6 +125,7 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// The shifts, increments, decrements and bit tests that work on a value.
+    #[inline(always)]
     pub(super) fn alu_modify(&mut self, mnemonic: Mnemonic, value: u16, wide: bool) -> u16 {
         use Mnemonic::*;
         let mask = Self::mask(wide) as u16;
@@ -164,6 +172,7 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// Instructions that read an operand: loads, ALU and compares.
+    #[inline(always)]
     pub(super) fn read_op(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic, mode: Mode) {
         use Mnemonic::*;
         let wide = match mnemonic {
@@ -220,6 +229,7 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// `STA`, `STX`, `STY`, `STZ`.
+    #[inline(always)]
     pub(super) fn write_op(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic, mode: Mode) {
         let (value, wide) = match mnemonic {
             Mnemonic::STA => (self.regs.a, !self.regs.m8()),
@@ -232,6 +242,7 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// Read-modify-write on memory.
+    #[inline(always)]
     pub(super) fn modify_op(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic, mode: Mode) {
         let wide = !self.regs.m8();
         let ea = self.operand(bus, mode, Access::Modify);
@@ -242,6 +253,7 @@ impl<V: Variant> Cpu<V> {
 
     /// Update X or Y after a load or transfer: an 8-bit register has a zero
     /// high byte.
+    #[inline(always)]
     fn set_index(&mut self, value: u16, wide: bool) -> u16 {
         self.set_nz(value, wide);
         if wide { value } else { value & 0xFF }
@@ -249,6 +261,7 @@ impl<V: Variant> Cpu<V> {
 
     /// Everything with no memory operand: transfers, flag changes,
     /// increments of registers, accumulator shifts, `XBA`, `XCE` and `NOP`.
+    #[inline(always)]
     pub(super) fn register_op(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic) {
         use Mnemonic::*;
         if mnemonic == XBA {

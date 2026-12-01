@@ -2,7 +2,7 @@
 # Profiles the benchmark with samply and prints where the time goes, by source
 # line (inlined functions included). Arguments go to the bench example:
 #
-#   scripts/profile.sh --chip 65c02 --lines --runs 12
+#   scripts/profile.sh --runs 12
 #
 # Needs samply (cargo install samply; run `samply setup` once) and macOS (atos,
 # dsymutil). The build goes into target/profile so it does not disturb target/.

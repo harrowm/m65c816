@@ -98,13 +98,17 @@ pub trait Bus {
 
 /// A flat 16 MiB of RAM with no devices. Handy for tests.
 pub struct RamBus {
-    pub memory: Box<[u8]>,
+    pub memory: Box<[u8; 1 << 24]>,
 }
 
 impl RamBus {
     pub fn new() -> Self {
         RamBus {
-            memory: alloc::vec![0u8; 1 << 24].into_boxed_slice(),
+            // Built as a slice and converted, so the 16 MiB never sits on the stack.
+            memory: alloc::vec![0u8; 1 << 24]
+                .into_boxed_slice()
+                .try_into()
+                .expect("the length is 1 << 24"),
         }
     }
 }

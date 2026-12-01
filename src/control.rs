@@ -11,6 +11,7 @@ impl<V: Variant> Cpu<V> {
 
     /// Push a byte the way the 6502-style instructions do: in emulation mode
     /// the stack pointer stays in page 1.
+    #[inline(always)]
     fn push(&mut self, bus: &mut impl Bus, value: u8) {
         let s = self.regs.s;
         self.write(bus, u32::from(s), value);
@@ -21,6 +22,7 @@ impl<V: Variant> Cpu<V> {
         };
     }
 
+    #[inline(always)]
     fn pull(&mut self, bus: &mut impl Bus) -> u8 {
         let s = self.regs.s;
         self.regs.s = if self.regs.e {
@@ -34,18 +36,21 @@ impl<V: Variant> Cpu<V> {
     /// Push the way the new 65C816 instructions do (`PEA`, `PEI`, `PER`, `PHD`,
     /// `JSL`, `JSR (a,x)`): the stack pointer moves as a full 16-bit register,
     /// and in emulation mode its high byte is put back to 1 afterwards.
+    #[inline(always)]
     fn push_new(&mut self, bus: &mut impl Bus, value: u8) {
         let s = self.regs.s;
         self.write(bus, u32::from(s), value);
         self.regs.s = s.wrapping_sub(1);
     }
 
+    #[inline(always)]
     fn pull_new(&mut self, bus: &mut impl Bus) -> u8 {
         self.regs.s = self.regs.s.wrapping_add(1);
         self.read(bus, u32::from(self.regs.s))
     }
 
     /// In emulation mode the stack is always in page 1.
+    #[inline(always)]
     fn fix_stack(&mut self) {
         if self.regs.e {
             self.regs.s = 0x0100 | (self.regs.s & 0xFF);
@@ -54,6 +59,7 @@ impl<V: Variant> Cpu<V> {
 
     /// After P is loaded (by `PLP`, `RTI`, `REP`, `SEP`): emulation mode forces
     /// the width flags to 1, and an 8-bit index register has a zero high byte.
+    #[inline(always)]
     fn p_changed(&mut self) {
         if self.regs.e {
             self.regs.p |= flags::MEMORY | flags::INDEX;
@@ -64,6 +70,7 @@ impl<V: Variant> Cpu<V> {
         }
     }
 
+    #[inline(always)]
     pub(super) fn stack_op(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic, mode: Mode) {
         use Mnemonic::*;
         match mnemonic {
@@ -188,6 +195,16 @@ impl<V: Variant> Cpu<V> {
         Ea::Bank(0, self.regs.d.wrapping_add(dp))
     }
 
+    /// `WDM`: the second byte is not read; an internal cycle at its address.
+    #[inline(always)]
+    pub(super) fn wdm(&mut self, bus: &mut impl Bus) {
+        self.poll(bus);
+        let addr = self.regs.pc24();
+        self.regs.pc = self.regs.pc.wrapping_add(1);
+        self.idle(bus, addr);
+    }
+
+    #[inline(always)]
     pub(super) fn set_reset_p(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic) {
         let mask = self.fetch(bus);
         self.idle_last(bus, self.operand_addr());
@@ -203,6 +220,7 @@ impl<V: Variant> Cpu<V> {
 
     /// Relative branches: 2 cycles not taken, 3 taken, 4 if taken across a page
     /// in emulation mode.
+    #[inline(always)]
     pub(super) fn branch(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic) {
         use Mnemonic::*;
         let r = &self.regs;
@@ -230,12 +248,14 @@ impl<V: Variant> Cpu<V> {
         self.regs.pc = target;
     }
 
+    #[inline(always)]
     pub(super) fn branch_long(&mut self, bus: &mut impl Bus) {
         let offset = u16::from_le_bytes([self.fetch(bus), self.fetch(bus)]);
         self.idle_last(bus, self.operand_addr());
         self.regs.pc = self.regs.pc.wrapping_add(offset);
     }
 
+    #[inline(always)]
     pub(super) fn jump(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic, mode: Mode) {
         let low = self.fetch(bus);
         match mode {
@@ -278,6 +298,7 @@ impl<V: Variant> Cpu<V> {
         }
     }
 
+    #[inline(always)]
     pub(super) fn call(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic, mode: Mode) {
         let low = self.fetch(bus);
         match (mnemonic, mode) {
@@ -320,6 +341,7 @@ impl<V: Variant> Cpu<V> {
         }
     }
 
+    #[inline(always)]
     pub(super) fn rts(&mut self, bus: &mut impl Bus) {
         self.idle_pc(bus);
         self.idle_pc(bus);
@@ -329,6 +351,7 @@ impl<V: Variant> Cpu<V> {
         self.regs.pc = u16::from_le_bytes([low, high]).wrapping_add(1);
     }
 
+    #[inline(always)]
     pub(super) fn rtl(&mut self, bus: &mut impl Bus) {
         self.idle_pc(bus);
         self.idle_pc(bus);
@@ -341,6 +364,7 @@ impl<V: Variant> Cpu<V> {
         self.fix_stack();
     }
 
+    #[inline(always)]
     pub(super) fn rti(&mut self, bus: &mut impl Bus) {
         self.idle_pc(bus);
         self.idle_pc(bus);

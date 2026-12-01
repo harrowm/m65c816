@@ -30,6 +30,7 @@ mod addressing;
 pub mod bus;
 mod control;
 pub mod disasm;
+mod dispatch;
 mod instructions;
 pub mod model;
 pub mod opcodes;
@@ -40,8 +41,6 @@ pub use bus::{Bus, RamBus};
 pub use model::{AnyCpu, Model};
 pub use registers::{Registers, flags};
 pub use variant::{Variant, W65C802, W65C816};
-
-use opcodes::{Mnemonic, Mode, OPCODES};
 
 /// The interrupt vectors, all in bank 0.
 pub mod vectors {
@@ -248,15 +247,11 @@ impl<V: Variant> Cpu<V> {
 
     fn execute_next_instruction(&mut self, bus: &mut impl Bus) {
         let opcode = self.fetch_opcode(bus);
-        let (mnemonic, mode) = OPCODES[opcode as usize];
-        // These change I after the poll, so the poll saw the old value.
-        let changes_i_late = matches!(
-            mnemonic,
-            Mnemonic::CLI | Mnemonic::SEI | Mnemonic::PLP | Mnemonic::REP | Mnemonic::SEP
-        );
+        // CLI, SEI, PLP, REP and SEP change I after the poll, so the poll saw the old value.
+        let changes_i_late = matches!(opcode, 0x58 | 0x78 | 0x28 | 0xC2 | 0xE2);
         let irq_disable_before = self.regs.flag(flags::IRQ_DISABLE);
 
-        self.execute(bus, mnemonic, mode);
+        self.execute_opcode(bus, opcode);
 
         self.irq_disable_at_poll = if changes_i_late {
             irq_disable_before
@@ -265,44 +260,11 @@ impl<V: Variant> Cpu<V> {
         };
     }
 
-    fn execute(&mut self, bus: &mut impl Bus, mnemonic: Mnemonic, mode: Mode) {
-        use Mnemonic::*;
-        match mnemonic {
-            BPL | BMI | BVC | BVS | BCC | BCS | BNE | BEQ | BRA => self.branch(bus, mnemonic),
-            BRL => self.branch_long(bus),
-            JMP | JML => self.jump(bus, mnemonic, mode),
-            JSR | JSL => self.call(bus, mnemonic, mode),
-            RTS => self.rts(bus),
-            RTL => self.rtl(bus),
-            RTI => self.rti(bus),
-            BRK | COP => self.software_interrupt(bus, mnemonic),
-            MVN | MVP => self.block_move(bus, mnemonic),
-            WAI | STP => self.wait_or_stop(bus, mnemonic),
-            WDM => {
-                // The second byte is not read: an internal cycle at its address.
-                self.poll(bus);
-                let addr = self.regs.pc24();
-                self.regs.pc = self.regs.pc.wrapping_add(1);
-                self.idle(bus, addr);
-            }
-            PHA | PHX | PHY | PHP | PHB | PHD | PHK | PLA | PLX | PLY | PLP | PLB | PLD | PEA
-            | PEI | PER => self.stack_op(bus, mnemonic, mode),
-            REP | SEP => self.set_reset_p(bus, mnemonic),
-            ADC | AND | BIT | CMP | CPX | CPY | EOR | LDA | LDX | LDY | ORA | SBC => {
-                self.read_op(bus, mnemonic, mode)
-            }
-            STA | STX | STY | STZ => self.write_op(bus, mnemonic, mode),
-            ASL | LSR | ROL | ROR | INC | DEC | TSB | TRB if mode != Mode::Accumulator => {
-                self.modify_op(bus, mnemonic, mode)
-            }
-            _ => self.register_op(bus, mnemonic),
-        }
-    }
-
     // ---- Bus helpers: each one is exactly one clock cycle -----------------
 
     /// While RDY is low, spend clock cycles waiting. (The 65C816 waits before
     /// writes as well as reads.)
+    #[inline(always)]
     fn wait_while_not_ready(&mut self, bus: &mut impl Bus, addr: u32, write: bool) {
         while !bus.rdy() {
             self.cycles += 1;
@@ -310,30 +272,35 @@ impl<V: Variant> Cpu<V> {
         }
     }
 
+    #[inline(always)]
     fn read(&mut self, bus: &mut impl Bus, addr: u32) -> u8 {
         self.wait_while_not_ready(bus, addr, false);
         self.cycles += 1;
         bus.read(addr & V::ADDRESS_MASK)
     }
 
+    #[inline(always)]
     fn read_locked(&mut self, bus: &mut impl Bus, addr: u32) -> u8 {
         self.wait_while_not_ready(bus, addr, false);
         self.cycles += 1;
         bus.read_locked(addr & V::ADDRESS_MASK)
     }
 
+    #[inline(always)]
     fn read_vector(&mut self, bus: &mut impl Bus, addr: u32) -> u8 {
         self.wait_while_not_ready(bus, addr, false);
         self.cycles += 1;
         bus.read_vector(addr & V::ADDRESS_MASK)
     }
 
+    #[inline(always)]
     fn write(&mut self, bus: &mut impl Bus, addr: u32, value: u8) {
         self.wait_while_not_ready(bus, addr, true);
         self.cycles += 1;
         bus.write(addr & V::ADDRESS_MASK, value);
     }
 
+    #[inline(always)]
     fn write_locked(&mut self, bus: &mut impl Bus, addr: u32, value: u8) {
         self.wait_while_not_ready(bus, addr, true);
         self.cycles += 1;
@@ -341,6 +308,7 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// A cycle that does not use the bus.
+    #[inline(always)]
     fn idle(&mut self, bus: &mut impl Bus, addr: u32) {
         self.wait_while_not_ready(bus, addr, false);
         self.cycles += 1;
@@ -348,10 +316,12 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// An internal cycle at the address of the next instruction byte.
+    #[inline(always)]
     fn idle_pc(&mut self, bus: &mut impl Bus) {
         self.idle(bus, self.regs.pc24());
     }
 
+    #[inline(always)]
     fn idle_write_locked(&mut self, bus: &mut impl Bus, addr: u32, value: u8) {
         self.wait_while_not_ready(bus, addr, true);
         self.cycles += 1;
@@ -359,6 +329,7 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// The address of the last operand byte read (PC - 1, within the bank).
+    #[inline(always)]
     fn operand_addr(&self) -> u32 {
         u32::from(self.regs.pbr) << 16 | u32::from(self.regs.pc.wrapping_sub(1))
     }
@@ -366,11 +337,13 @@ impl<V: Variant> Cpu<V> {
     /// An internal cycle after an operand byte: the address pins still show
     /// that byte (PC - 1). SingleStep data shows this for direct, indexed
     /// and stack-relative modes.
+    #[inline(always)]
     fn idle_operand(&mut self, bus: &mut impl Bus) {
         self.idle(bus, self.operand_addr());
     }
 
     /// The read cycle that fetches an opcode: `SYNC` is high.
+    #[inline(always)]
     fn fetch_opcode(&mut self, bus: &mut impl Bus) -> u8 {
         let addr = self.regs.pc24();
         self.wait_while_not_ready(bus, addr, false);
@@ -381,6 +354,7 @@ impl<V: Variant> Cpu<V> {
 
     /// Read the byte at PBR:PC and advance PC (operand bytes). PC does not
     /// carry into the bank.
+    #[inline(always)]
     fn fetch(&mut self, bus: &mut impl Bus) -> u8 {
         let addr = self.regs.pc24();
         self.wait_while_not_ready(bus, addr, false);
@@ -395,6 +369,7 @@ impl<V: Variant> Cpu<V> {
     /// every instruction: a line raised during that cycle waits for the next
     /// instruction. An NMI edge is remembered until it is serviced; IRQ is a
     /// level.
+    #[inline(always)]
     fn poll(&mut self, bus: &mut impl Bus) {
         if bus.take_nmi_edge() {
             self.nmi_latch = true;
@@ -404,15 +379,18 @@ impl<V: Variant> Cpu<V> {
 
     /// Would an interrupt be taken after this instruction (given what the last
     /// poll found)?
+    #[inline(always)]
     fn interrupt_pending(&self) -> bool {
         self.pending & 1 != 0 || (self.pending & 2 != 0 && !self.regs.flag(flags::IRQ_DISABLE))
     }
 
+    #[inline(always)]
     fn fetch_last(&mut self, bus: &mut impl Bus) -> u8 {
         self.poll(bus);
         self.fetch(bus)
     }
 
+    #[inline(always)]
     fn idle_last(&mut self, bus: &mut impl Bus, addr: u32) {
         self.poll(bus);
         self.idle(bus, addr);
@@ -422,6 +400,7 @@ impl<V: Variant> Cpu<V> {
     /// except that when an interrupt is going to be taken it is a read of
     /// the next opcode byte (the one the interrupt will throw away). This is
     /// what ares does, from bsnes's tests; not verified on a chip here.
+    #[inline(always)]
     fn idle_irq(&mut self, bus: &mut impl Bus) {
         self.poll(bus);
         if self.interrupt_pending() {

@@ -56,8 +56,16 @@ impl Bus for Lines {
 }
 
 fn main() {
+    // `--runs N` (default 3): the fastest run is reported, to leave out the noise of a
+    // busy machine; one run with many repeats also makes a good target for a profiler.
+    let args: Vec<String> = std::env::args().collect();
+    let runs = args
+        .iter()
+        .position(|a| a == "--runs")
+        .map_or(3, |i| args[i + 1].parse().unwrap());
     let mut best = f64::MAX;
-    for _ in 0..3 {
+    let mut instructions = 0;
+    for _ in 0..runs {
         let mut bus = Lines {
             ram: RamBus::new(),
             irq: false,
@@ -68,11 +76,18 @@ fn main() {
         let mut cpu = Cpu::new();
         cpu.reset(&mut bus);
         let start = Instant::now();
+        let mut steps = 0u64;
         while cpu.cycles < CYCLES {
             cpu.step(&mut bus);
+            steps += 1;
         }
-        best = best.min(start.elapsed().as_secs_f64());
+        let elapsed = start.elapsed().as_secs_f64();
+        if elapsed < best {
+            best = elapsed;
+            instructions = steps;
+        }
     }
     let rate = CYCLES as f64 / best / 1e6;
-    println!("{rate:.0} M cycles/s: {:.0}x a 1 MHz 65C816", rate);
+    let mips = instructions as f64 / best / 1e6;
+    println!("{rate:.0} M cycles/s ({mips:.0} M instructions/s): {rate:.0}x a 1 MHz 65C816");
 }

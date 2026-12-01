@@ -39,6 +39,7 @@ pub(super) enum Ea {
 
 impl<V: Variant> Cpu<V> {
     /// The address of byte `i` of the operand at `ea`.
+    #[inline(always)]
     pub(super) fn ea_at(&self, ea: Ea, i: u16) -> u32 {
         match ea {
             Ea::Long(a) => a.wrapping_add(u32::from(i)) & 0xFF_FFFF,
@@ -55,6 +56,7 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// Fetch the direct page offset, and spend the extra cycle if DL is not 0.
+    #[inline(always)]
     fn direct_offset(&mut self, bus: &mut impl Bus) -> u16 {
         let dp = u16::from(self.fetch(bus));
         if self.regs.d & 0xFF != 0 {
@@ -63,12 +65,14 @@ impl<V: Variant> Cpu<V> {
         dp
     }
 
+    #[inline(always)]
     fn fetch_u16(&mut self, bus: &mut impl Bus) -> u16 {
         let low = self.fetch(bus);
         let high = self.fetch(bus);
         u16::from_le_bytes([low, high])
     }
 
+    #[inline(always)]
     fn fetch_u24(&mut self, bus: &mut impl Bus) -> u32 {
         let low = self.fetch_u16(bus);
         let bank = self.fetch(bus);
@@ -76,12 +80,14 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// A 16-bit pointer read with two bus cycles.
+    #[inline(always)]
     pub(super) fn read_pointer(&mut self, bus: &mut impl Bus, ea: Ea) -> u16 {
         let low = self.read(bus, self.ea_at(ea, 0));
         let high = self.read(bus, self.ea_at(ea, 1));
         u16::from_le_bytes([low, high])
     }
 
+    #[inline(always)]
     fn read_pointer_long(&mut self, bus: &mut impl Bus, ea: Ea) -> u32 {
         let low = self.read_pointer(bus, ea);
         let bank = self.read(bus, self.ea_at(ea, 2));
@@ -92,6 +98,7 @@ impl<V: Variant> Cpu<V> {
     /// read-modify-write, with 16-bit index registers, and when the index
     /// carries into the next page. The chip puts the address with the old
     /// high byte on the bus.
+    #[inline(always)]
     fn index_cycle(&mut self, bus: &mut impl Bus, base: u32, indexed: u32, access: Access) {
         if access != Access::Read || !self.regs.x8() || (base ^ indexed) & 0xFF_FF00 != 0 {
             self.idle(bus, (base & 0xFF_FF00) | (indexed & 0xFF));
@@ -99,6 +106,7 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// Perform the cycles that find the operand for `mode`.
+    #[inline(always)]
     pub(super) fn operand(&mut self, bus: &mut impl Bus, mode: Mode, access: Access) -> Ea {
         let dbr = u32::from(self.regs.dbr) << 16;
         match mode {
@@ -187,6 +195,7 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// Read `wide` ? 2 : 1 bytes. The last cycle polls for interrupts.
+    #[inline(always)]
     pub(super) fn load(&mut self, bus: &mut impl Bus, ea: Ea, wide: bool) -> u16 {
         let low = if wide {
             self.read(bus, self.ea_at(ea, 0))
@@ -203,6 +212,7 @@ impl<V: Variant> Cpu<V> {
     }
 
     /// Write 1 or 2 bytes, low byte first. The last cycle polls.
+    #[inline(always)]
     pub(super) fn store(&mut self, bus: &mut impl Bus, ea: Ea, value: u16, wide: bool) {
         let [low, high] = value.to_le_bytes();
         if !wide {
@@ -217,6 +227,7 @@ impl<V: Variant> Cpu<V> {
 
     /// A read-modify-write: read (low, high), an internal cycle, then write
     /// back high byte first. `MLB` is low throughout.
+    #[inline(always)]
     pub(super) fn modify(
         &mut self,
         bus: &mut impl Bus,
