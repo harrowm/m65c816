@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! Helpers shared by the test suites.
 
 /// Is `REQUIRE_TEST_DATA` set? CI sets it so that missing data fails a test

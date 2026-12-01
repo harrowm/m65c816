@@ -311,3 +311,20 @@ fn every_opcode_polls_once() {
         }
     }
 }
+
+#[test]
+fn disassembler_sizes_immediates_by_flags() {
+    use m65c816::disasm::disassemble;
+    let mem = [0xA9u8, 0x34, 0x12, 0x00];
+    let at = |a: u32| mem[a as usize];
+    assert_eq!(disassemble(at, 0, true, true), ("LDA #$34".to_string(), 2));
+    assert_eq!(
+        disassemble(at, 0, false, true),
+        ("LDA #$1234".to_string(), 3)
+    );
+    let mem = [0x54u8, 0x7E, 0x7F, 0x00];
+    assert_eq!(
+        disassemble(|a| mem[a as usize], 0, true, true),
+        ("MVN $7F,$7E".to_string(), 3)
+    );
+}

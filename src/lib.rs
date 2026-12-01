@@ -1,3 +1,5 @@
+#![doc = include_str!("../README.md")]
+//!
 //! A cycle-accurate 65C816 / 65C802 core.
 //!
 //! # How the core is built
@@ -27,6 +29,7 @@ use serde::{Deserialize, Serialize};
 mod addressing;
 pub mod bus;
 mod control;
+pub mod disasm;
 mod instructions;
 pub mod model;
 pub mod opcodes;

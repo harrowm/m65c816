@@ -1,45 +1,65 @@
-# m65C816: notes for Claude
+# m65c816: notes for Claude
 
-A cycle-accurate WDC 65C816 (and 65C802) CPU core in Rust. **Not started yet**: this
-directory only holds this hand-off. It is the sequel to `~/m6502` (GitHub harrowm/m6502,
-crates.io `m6502`, 0.4.0), which deliberately leaves these two chips out: its
-`Model::Wdc65C816` / `Wdc65C802` panic (or `try_new` errors) saying "use the m65c816 crate".
+Cycle-accurate WDC 65C816 (and 65C802) CPU core in Rust, `no_std` (+alloc), no `unsafe`,
+optional `serde`, MIT OR Apache-2.0. The sequel to `~/m6502` (harrowm/m6502), whose
+`Model::Wdc65C816`/`Wdc65C802` say "use the m65c816 crate". Crate and repo name: `m65c816`
+(lower case, the owner's choice). **Built, not published.** See `plan.md` for the plan and the
+decisions (section 9) and `README.md` for what is unsettled.
 
-## Decisions already made
-- Separate crate and repo, not a variant of `m6502`'s `Cpu<V>`: the 65C816 has a 24-bit bus,
-  16-bit registers switched by the M/X flags, an emulation flag E, direct page, bank
-  registers. Do not copy code from `m6502` early; read it, then design. (Owner's wish.)
-- Same goals and licence as m6502: `no_std` (+alloc), no `unsafe`, optional `serde`,
-  MIT OR Apache-2.0, cycle accurate (each bus read/write = one clock cycle).
-- The 65C802 is the same core with a 16-bit address pins package; support it as a model.
+## Design
 
-## Still to decide with the owner (ask first)
-Crate/repo name (`m65c816` is what m6502's messages say), whether to depend on `m6502` (for
-its `Bus` ideas) or stand alone, whether to start with a design note before code.
+- `Cpu<V: Variant = W65C816>`; sealed `Variant`s `W65C816` and `W65C802` (the latter masks
+  addresses to 16 bits via `ADDRESS_MASK`); `Model`/`AnyCpu` for run-time choice.
+- `Bus` (24-bit `u32` address): `read`/`write` required; `read_opcode` (SYNC), `read_program`
+  (VPA), `read_vector` (VDA+VPB), `read_locked`/`write_locked` (MLB), `idle`,
+  `idle_write_locked` (emulation-mode RMW write cycle), `irq_asserted`, `take_nmi_edge`, `rdy`,
+  `stalled`. Each call is one clock. Default `idle` does nothing: machines that tick in
+  `read`/`write` must override it.
+- `Cpu::step` runs one instruction or interrupt entry. `MVN`/`MVP` run one byte per step and
+  rewind PC. The poll (`poll()`) happens before each instruction's last bus cycle; a new
+  instruction path must call it exactly once (tests/interrupts.rs `every_opcode_polls_once`).
+- Layout: `lib.rs` (cpu, cycle helpers, step, reset), `addressing.rs` (`Ea` = where an operand
+  is; `operand`, `load`, `store`, `modify`), `instructions.rs` (ALU, read/write/modify ops,
+  register ops), `control.rs` (stack, branches, jumps, calls, RTI, block move, WAI/STP,
+  interrupts), `opcodes.rs` (table), `disasm.rs` (needs M/X to size immediates).
+- Quirks the SingleStepTests data taught us: in emulation mode S's high byte is forced to 1 at
+  the start of every instruction; interrupt entry does NOT clear DBR (datasheet says it does);
+  idle cycles after an operand byte show the operand's address (PC-1, within the bank:
+  `idle_operand`), after the opcode show PC; `(d),y`/`a,x` page-fix cycle shows the address
+  with the old high byte; `(sr),y`'s second idle shows the last pointer byte; JSL's idle
+  shows the previous push address; `WDM` is an idle cycle, not an operand read; the
+  `(dp,X)` pointer in emulation mode needs no page-wrap special case.
+- Interrupt behaviour not covered by data (reset, IRQ/NMI, WAI/STP, RDY, branch polling,
+  implied-instruction read when an interrupt is pending) follows the datasheet and ares
+  (ISC licence; read, not copied). Listed in the README.
 
-## What to reuse from ~/m6502 (read, don't paste)
-- Its `CLAUDE.md` and README: design, pins (RDY, SO, IRQ, NMI), interrupt polling rules
-  (poll once per instruction just before the last bus cycle; branches poll before the operand
-  fetch; one handler instruction after an entry; NMI hijack; edge lost during NMI entry).
-- Its test approach (`tests/`): SingleStepTests JSON suites loaded from `testdata/` (git-ignored,
-  fetched by `scripts/fetch_tests.sh`), Dormann-style programs, a "every opcode polls for
-  interrupts" sweep, coverage floor in CI (`scripts/check_coverage.sh`), `examples/bench.rs`
-  and `scripts/profile.sh` (samply) for speed.
-- Where the data is the only oracle (no public datasheet for some chips), the README lists
-  disagreements between sources and what we follow. Do the same.
+## Commands
 
-## Test data to look for (verify it exists first)
-SingleStepTests `65816` (per-opcode JSON with bus cycles; check its notes on emulation vs
-native mode and on any unsupported cases); WDC W65C816S datasheet (public); Bruce Clark's
-65816 decimal tests; community 65816 test ROMs (e.g. from SNES emulator projects: bsnes/higan
-test suites, "krom" tests) for interrupts and timing.
+cargo is not on PATH: `export PATH="$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/bin:$PATH"`.
 
-## Working agreements (same as m6502)
-- Commit, push and publish only when the owner asks. Publishing to crates.io cannot be undone.
-- Never send the owner's email to external services.
+```sh
+./scripts/fetch_tests.sh                       # ~3 GB into ./testdata (git-ignored; present on the owner's Mac)
+REQUIRE_TEST_DATA=1 cargo test --release --all-features   # 5.08M SingleStep cases + decimal + interrupts, ~2 s
+OPCODE=a9 MODE=n LIMIT=200 VERBOSE=1 cargo test --release --test single_step -- --nocapture
+cargo clippy --all-targets --all-features -- -D warnings
+cargo build --no-default-features --target thumbv7em-none-eabi
+cargo run --release --example bench            # ~700 M cycles/s (CPU only)
+cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # floor in coverage-floors.txt
+```
+
+## Not done yet
+
+- gilyon/snes-tests ROMs (fetched by the script, no harness yet; needs a tiny LoROM host).
+- CI badges (`badges/` empty; the workflow was copied from m6502 and adapted, untested).
+- ABORT, NMI hijacking, 65C802 pin differences (see README). No crates.io release.
+- Ideas: a first machine (CPU-only SNES harness, F256-like flat machine).
+
+## Working agreements with the owner
+
+- Commit/push/publish only when asked (the owner asked for local commits during the build;
+  nothing is pushed). Publishing to crates.io cannot be undone. Never send the owner's email to
+  external services.
 - Commit messages end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`; use
-  `git commit -F file` (backticks in `-m` get executed by the shell).
-- They/them for people with unstated pronouns. Document decisions made while the owner is away.
-- cargo is not on PATH: `export PATH="$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/bin:$PATH"`.
-- Don't run heavy benchmarks without a heads-up; the owner's Mac is often busy.
-- Keep README text short and plain, with a runnable example; say what is unsettled and what we chose.
+  `git commit -F file`. They/them for people with unstated pronouns. Document decisions made
+  while the owner is away.
+- Don't run heavy benchmarks without a heads-up; keep README text short and plain.

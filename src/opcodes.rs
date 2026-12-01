@@ -442,32 +442,23 @@ pub const OPCODES: [(Mnemonic, Mode); 256] = [
     (SBC, Lgx),
 ];
 
-/// The number of bytes the instruction occupies, given the M and X widths.
+/// The number of bytes an instruction occupies. Immediates sized by the M or X
+/// flag are one byte longer when that flag is clear (16-bit).
 pub fn length(opcode: u8, m8: bool, x8: bool) -> u8 {
-    use Mode::*;
-    let (mnemonic, mode) = OPCODES[opcode as usize];
-    match mode {
-        Implied | Accumulator => {
-            // `PEA`-style implied forms have no operand; BRK-class are Immediate8.
-            let _ = mnemonic;
-            1
-        }
-        ImmediateM => 2 + u8::from(!m8),
-        ImmediateX => 2 + u8::from(!x8),
-        Immediate8
-        | Direct
-        | DirectX
-        | DirectY
-        | DirectIndirect
-        | DirectXIndirect
-        | DirectIndirectY
-        | DirectIndirectLong
-        | DirectIndirectLongY
-        | StackRelative
-        | StackRelativeIndirectY
-        | Relative => 2,
-        Absolute | AbsoluteX | AbsoluteY | RelativeLong | AbsoluteIndirect | AbsoluteXIndirect
-        | AbsoluteIndirectLong | BlockMove | Immediate16 => 3,
-        Long | LongX => 4,
+    match OPCODES[opcode as usize].1 {
+        Mode::Implied | Mode::Accumulator => 1,
+        Mode::ImmediateM => 2 + u8::from(!m8),
+        Mode::ImmediateX => 2 + u8::from(!x8),
+        Mode::Absolute
+        | Mode::AbsoluteX
+        | Mode::AbsoluteY
+        | Mode::RelativeLong
+        | Mode::AbsoluteIndirect
+        | Mode::AbsoluteXIndirect
+        | Mode::AbsoluteIndirectLong
+        | Mode::BlockMove
+        | Mode::Immediate16 => 3,
+        Mode::Long | Mode::LongX => 4,
+        _ => 2,
     }
 }

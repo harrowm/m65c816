@@ -1,5 +1,11 @@
 # m65c816: plan
 
+> **Status:** M0 to M6 are done except the gilyon ROM harness; M7 is the README (done) and a
+> first machine (not started). See CLAUDE.md for the current state and README.md for the
+> list of unsettled points. The text below is the plan as written; where it disagrees with
+> the code (for example: interrupt entry does not clear DBR, and the `Bus` gained
+> `idle_write_locked`), the code and README are right.
+
 A cycle-accurate WDC 65C816 (and 65C802) core in Rust, the sequel to `m6502`. This
 document scopes the work. It is a proposal: the items under "Decisions for the owner"
 were the ones CLAUDE.md says to ask about first; see section 9 for what was decided. Nothing here has been built.
