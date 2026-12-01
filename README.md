@@ -77,6 +77,20 @@ polled once per instruction, just before its last cycle, as the chip does. `rdy`
 Apple IIGS. `Cpu<W65C802>` is the same core with 16 address pins: addresses are masked to
 16 bits before they reach the bus. `AnyCpu::new(Model::Wdc65C802)` chooses at run time.
 
+### Which chip is which
+
+| Chip | Where | What to use |
+|---|---|---|
+| WDC W65C816S | Apple IIGS, SuperCPU, new designs | `Cpu<W65C816>` |
+| WDC W65C802 | 65C02-socket upgrades | `Cpu<W65C802>` |
+| Ricoh 5A22 | Super Nintendo | `Cpu<W65C816>`: the 5A22 is a 65C816 core with DMA, timers, a multiplier and refresh beside it. Those belong to your machine: DMA stalls are `rdy`/`stalled`, the slow/fast memory speed of a cycle follows from `read_opcode`, `read_program` and `read_vector`. |
+| SA-1 | SNES cartridge coprocessor | `Cpu<W65C816>`. Its NMI and IRQ vectors come from SA-1 registers, not memory: return them from `Bus::read_vector`. |
+| Second-source 65C816s (GTE, VLSI...) | 1980s-90s parts | `Cpu<W65C816>`. We know of no software-visible difference, but have not checked. |
+
+There are no separate `Model`s for the 5A22 or the SA-1 because the core does not differ: a
+model with no code behind it would only be a name. If a difference is found, it becomes a new
+`Variant`.
+
 ## Block moves
 
 `MVN` and `MVP` move one byte (7 cycles) per `step` and leave PC on the instruction until
