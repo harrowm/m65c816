@@ -22,6 +22,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use m65c816::{Bus, Cpu};
 use serde::Deserialize;
 
+/// How many cases `known_disagreement` skipped (MesenCE's harness excludes 264 of the same).
+static SKIPPED: AtomicUsize = AtomicUsize::new(0);
+
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/65816/v1");
 
 #[derive(Deserialize)]
@@ -132,6 +135,7 @@ fn known_disagreement(opcode: u8, initial: &State) -> bool {
 fn run_case(bus: &mut RecordingBus, opcode: u8, case: &TestCase) -> Result<(), String> {
     let initial = &case.initial;
     if known_disagreement(opcode, initial) {
+        SKIPPED.fetch_add(1, Ordering::Relaxed);
         return Ok(());
     }
     for &(addr, value) in &initial.ram {
@@ -320,6 +324,10 @@ fn single_step_65816() {
             println!("{opcode:02x}.{mode}: {failures}/{n} failed");
         }
     }
-    println!("{total} cases, {} files failed", failed.len());
+    println!(
+        "{total} cases ({} skipped: known disagreement), {} files failed",
+        SKIPPED.load(Ordering::Relaxed),
+        failed.len()
+    );
     assert!(failed.is_empty(), "{} opcode files failed", failed.len());
 }
