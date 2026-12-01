@@ -438,3 +438,56 @@ fn brk_native_and_emulation_differ_in_b_and_pbr() {
         &[0x02, 0x02]
     );
 }
+
+// ---- Found by mutation testing: the power-on state and the stack pointer after reset. ----
+
+#[test]
+fn a_new_cpu_is_in_the_power_on_state() {
+    let cpu = Cpu::new();
+    let r = &cpu.regs;
+    assert!(r.e, "emulation mode");
+    assert_eq!(
+        r.p,
+        flags::MEMORY | flags::INDEX | flags::IRQ_DISABLE,
+        "M, X and I set; D clear"
+    );
+    assert_eq!(r.s, 0x01FF);
+    assert_eq!((r.a, r.x, r.y, r.d, r.pc), (0, 0, 0, 0, 0));
+    assert_eq!((r.dbr, r.pbr), (0, 0));
+    assert_eq!(cpu.cycles, 0);
+    assert!(!cpu.is_waiting() && !cpu.is_stopped() && !cpu.took_interrupt());
+}
+
+#[test]
+fn reset_drops_the_stack_pointer_by_three_and_forces_the_documented_state() {
+    let (mut cpu, mut bus) = started(&[0xEA]);
+    assert_eq!(
+        cpu.regs.s, 0x01FC,
+        "$01FF from power-on, minus the three 'pushes' of reset"
+    );
+    // Reset from a messy native-mode state.
+    cpu.regs.e = false;
+    cpu.regs.p = 0x08; // D set, 16-bit registers
+    cpu.regs.x = 0x1234;
+    cpu.regs.y = 0x5678;
+    cpu.regs.d = 0x2000;
+    cpu.regs.dbr = 0x7E;
+    cpu.regs.pbr = 0x12;
+    cpu.regs.s = 0x1FFF;
+    cpu.reset(&mut bus);
+    let r = &cpu.regs;
+    assert!(r.e);
+    assert_eq!(
+        r.p & (flags::MEMORY | flags::INDEX | flags::IRQ_DISABLE),
+        0x34
+    );
+    assert!(!r.flag(flags::DECIMAL), "D is cleared by reset");
+    assert_eq!(
+        (r.x, r.y),
+        (0x34, 0x78),
+        "8-bit index registers: high bytes cleared"
+    );
+    assert_eq!((r.d, r.dbr, r.pbr), (0, 0, 0));
+    assert_eq!(r.s, 0x01FC, "page 1, low byte $FF minus 3");
+    assert_eq!(r.pc, 0x0200);
+}
