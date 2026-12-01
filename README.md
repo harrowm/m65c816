@@ -16,7 +16,7 @@ A cycle-accurate WDC 65C816 and 65C802 core for emulators, in Rust. The sequel t
 * **Tested against the SingleStepTests 65816 suite**: 5.08 million cases covering all
   256 opcodes in emulation and native mode, checking registers, memory, every cycle's
   address and value, and the VDA, VPA, VPB, RWB and MLB pins. Also Bruce Clark's decimal
-  test, the `gilyon/snes-tests` `cputest` ROM (4,900 tests of every opcode and addressing mode,
+  test, Klaus Dormann's 6502 functional test (in emulation mode), the `gilyon/snes-tests` `cputest` ROM (4,900 tests of every opcode and addressing mode,
   run on a tiny SNES host), and hand-written tests for reset, IRQ, NMI, `BRK`, `WAI`, `STP`, `RDY`, block
   moves and interrupts, and the 65C802.
 * **`no_std`**, no `unsafe`, no required dependencies. Optional `serde` saves and restores

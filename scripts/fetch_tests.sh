@@ -2,6 +2,7 @@
 # Downloads the external 65816 test suites into testdata/ (git-ignored).
 #
 #   testdata/65816/        SingleStepTests/65816 (MIT): per-opcode JSON, cycle by cycle (~2.7 GB)
+#   testdata/6502_65C02_functional_tests/   Klaus Dormann's functional test (run in emulation mode)
 #   testdata/amb5l_ca65/   ca65 port of Klaus Dormann's / Bruce Clark's decimal test (we build the
 #                          65816 form; needs `brew install cc65`)
 #   testdata/snes-tests/   gilyon/snes-tests (MIT): SNES CPU test ROM; we build cputest-full.sfc
@@ -14,6 +15,7 @@ clone() { # clone <url> <dir>: shallow clone, or update if already present
 }
 
 clone https://github.com/SingleStepTests/65816.git testdata/65816
+clone https://github.com/Klaus2m5/6502_65C02_functional_tests.git testdata/6502_65C02_functional_tests
 clone https://github.com/amb5l/6502_65C02_functional_tests.git testdata/amb5l_ca65
 if command -v ca65 >/dev/null && command -v ld65 >/dev/null; then
     (cd testdata/amb5l_ca65/ca65 &&
