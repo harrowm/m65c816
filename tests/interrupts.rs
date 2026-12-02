@@ -473,7 +473,7 @@ fn reset_drops_the_stack_pointer_by_three_and_forces_the_documented_state() {
     cpu.regs.d = 0x2000;
     cpu.regs.dbr = 0x7E;
     cpu.regs.pbr = 0x12;
-    cpu.regs.s = 0x1FFF;
+    cpu.regs.s = 0x1F50; // the low byte is kept, not forced to $FF
     cpu.reset(&mut bus);
     let r = &cpu.regs;
     assert!(r.e);
@@ -488,7 +488,7 @@ fn reset_drops_the_stack_pointer_by_three_and_forces_the_documented_state() {
         "8-bit index registers: high bytes cleared"
     );
     assert_eq!((r.d, r.dbr, r.pbr), (0, 0, 0));
-    assert_eq!(r.s, 0x01FC, "page 1, low byte $FF minus 3");
+    assert_eq!(r.s, 0x014D, "page 1, low byte $50 minus 3");
     assert_eq!(r.pc, 0x0200);
 }
 
