@@ -72,8 +72,11 @@ cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # flo
   (the address of a hardware interrupt's first cycle), now tested. The other misses are equivalent:
   `|` vs `^` on non-overlapping bits (`push`, `pull`, `fix_stack`, `p_changed`, `stack_op`,
   `block_move`, `ea_at`), and `p | BREAK & MEMORY` in `interrupt_sequence` (precedence makes it
-  `p`, and P already has bits 4 and 5 in emulation mode). To do: `addressing.rs` (3 equivalent misses
-  in `ea_at` so far, 18 of ~130 done), `registers.rs`, then the other files.
+  `p`, and P already has bits 4 and 5 in emulation mode). `src/lib.rs` is DONE (156 mutants; first pass 71 missed, full-suite recheck 15
+  missed): two real gaps, now tested (reset from an S whose low byte is not $FF; the last cycle of an
+  implied instruction), the rest equivalent (`|` vs `^` again, and `p`'s bits in `poll`). To do:
+  `instructions.rs` (357 mutants; first pass started), `addressing.rs` (3 equivalent misses in
+  `ea_at` so far, 18 of ~130 done), `registers.rs`, then the other files.
   Speed: ~1 min per mutant, each rebuilds (~100 s build). Run with `LIMIT=500` (1/20 of SingleStep)
   and `-- --release --all-features --test single_step`, then re-run the survivors with the whole
   suite (no LIMIT, no `--test`), because the data has no WAI/STP/interrupt cases and the other
