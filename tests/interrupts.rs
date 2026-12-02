@@ -667,3 +667,91 @@ fn a_hardware_interrupt_on_the_65c802_reads_within_16_bits() {
         ("program", 0x0201)
     );
 }
+
+// ---- Found by mutation testing: the last cycle of an implied instruction. ----
+
+/// Records the kind and address of every bus cycle; the IRQ level and the NMI edge are fields.
+struct Lines {
+    cycles: Vec<(&'static str, u32)>,
+    irq: bool,
+    nmi_edge: bool,
+}
+
+impl Bus for Lines {
+    fn read(&mut self, addr: u32) -> u8 {
+        self.cycles.push(("read", addr));
+        0xEA
+    }
+    fn write(&mut self, addr: u32, _value: u8) {
+        self.cycles.push(("write", addr));
+    }
+    fn read_opcode(&mut self, addr: u32) -> u8 {
+        self.cycles.push(("opcode", addr));
+        0xEA
+    }
+    fn read_program(&mut self, addr: u32) -> u8 {
+        self.cycles.push(("program", addr));
+        0xEA
+    }
+    fn idle(&mut self, addr: u32) {
+        self.cycles.push(("idle", addr));
+    }
+    fn irq_asserted(&mut self) -> bool {
+        self.irq
+    }
+    fn take_nmi_edge(&mut self) -> bool {
+        std::mem::take(&mut self.nmi_edge)
+    }
+}
+
+/// The bus cycles of one `NOP` at $12:0200, with these lines and the I flag.
+fn nop_cycles<V: m65c816::Variant>(
+    mut cpu: Cpu<V>,
+    irq: bool,
+    nmi: bool,
+    i_set: bool,
+) -> Vec<(&'static str, u32)> {
+    let mut bus = Lines {
+        cycles: Vec::new(),
+        irq,
+        nmi_edge: nmi,
+    };
+    cpu.regs.pbr = 0x12;
+    cpu.regs.pc = 0x0200;
+    cpu.regs.set_flag(flags::IRQ_DISABLE, i_set);
+    cpu.step(&mut bus);
+    bus.cycles
+}
+
+#[test]
+fn the_last_cycle_of_nop_reads_the_next_byte_only_when_an_interrupt_will_be_taken() {
+    let opcode = ("opcode", 0x12_0200);
+    // Nothing pending: an internal cycle.
+    assert_eq!(
+        nop_cycles(Cpu::new(), false, false, false),
+        [opcode, ("idle", 0x12_0201)]
+    );
+    // IRQ and I clear: the interrupt will be taken, so the cycle is a program read.
+    assert_eq!(
+        nop_cycles(Cpu::new(), true, false, false),
+        [opcode, ("program", 0x12_0201)]
+    );
+    // IRQ but I set: masked, so still an internal cycle.
+    assert_eq!(
+        nop_cycles(Cpu::new(), true, false, true),
+        [opcode, ("idle", 0x12_0201)]
+    );
+    // An NMI is taken whatever I says.
+    assert_eq!(
+        nop_cycles(Cpu::new(), false, true, true),
+        [opcode, ("program", 0x12_0201)]
+    );
+}
+
+#[test]
+fn the_65c802_reads_that_cycle_within_16_bits() {
+    assert_eq!(
+        nop_cycles(Cpu::<W65C802>::default(), true, false, false),
+        [("opcode", 0x0200), ("program", 0x0201)]
+    );
+}
