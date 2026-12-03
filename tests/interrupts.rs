@@ -755,3 +755,89 @@ fn the_65c802_reads_that_cycle_within_16_bits() {
         [("opcode", 0x0200), ("program", 0x0201)]
     );
 }
+
+// ---- Found by mutation testing: what the default `Bus` methods do. ----
+
+/// A bus that implements only `read`, `write` and `idle` (and RDY), so every other method is the
+/// trait's default. Records the reads and the idle cycles.
+struct Bare {
+    ram: RamBus,
+    reads: Vec<u32>,
+    idles: Vec<u32>,
+    low_next: Option<bool>,
+}
+
+impl Bare {
+    fn new(program: &[u8]) -> Self {
+        let mut ram = RamBus::new();
+        ram.memory[0xFFFC] = 0x00;
+        ram.memory[0xFFFD] = 0x02;
+        ram.memory[0x0200..0x0200 + program.len()].copy_from_slice(program);
+        Bare {
+            ram,
+            reads: Vec::new(),
+            idles: Vec::new(),
+            low_next: None,
+        }
+    }
+}
+
+impl Bus for Bare {
+    fn read(&mut self, addr: u32) -> u8 {
+        self.reads.push(addr);
+        self.ram.read(addr)
+    }
+    fn write(&mut self, addr: u32, value: u8) {
+        self.ram.write(addr, value)
+    }
+    fn idle(&mut self, addr: u32) {
+        self.idles.push(addr);
+    }
+    /// With `low_next` set, RDY is low before every cycle.
+    fn rdy(&mut self) -> bool {
+        match self.low_next {
+            None => true,
+            Some(low) => {
+                self.low_next = Some(!low);
+                low
+            }
+        }
+    }
+}
+
+#[test]
+fn the_default_idle_write_locked_is_an_idle_cycle() {
+    // INC $10 in emulation mode: its write-back cycle is an idle_write_locked, which by default
+    // is seen as an idle cycle at the operand's address.
+    let mut bus = Bare::new(&[0xE6, 0x10]);
+    let mut cpu = Cpu::new();
+    cpu.reset(&mut bus);
+    bus.idles.clear();
+    cpu.step(&mut bus);
+    assert!(
+        bus.idles.contains(&0x0010),
+        "idle cycles seen: {:x?}",
+        bus.idles
+    );
+}
+
+#[test]
+fn the_default_stalled_cycle_repeats_a_read() {
+    // STA $10: opcode fetch, operand fetch, write. With RDY low before each, the three stalled
+    // cycles are, by default, reads of the address the chip is waiting to use.
+    let run = |low: Option<bool>| {
+        let mut bus = Bare::new(&[0x85, 0x10]);
+        let mut cpu = Cpu::new();
+        cpu.reset(&mut bus);
+        bus.reads.clear();
+        bus.low_next = low;
+        let cycles = cpu.step(&mut bus);
+        (bus.reads, cycles)
+    };
+    let (plain, plain_cycles) = run(None);
+    let (stalled, stalled_cycles) = run(Some(false));
+    assert_eq!(plain, [0x0200, 0x0201]);
+    assert_eq!(plain_cycles, 3);
+    assert_eq!(stalled_cycles, 6, "three cycles and three stalls");
+    assert_eq!(stalled, [0x0200, 0x0200, 0x0201, 0x0201, 0x0010]);
+}

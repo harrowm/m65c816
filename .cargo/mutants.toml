@@ -49,4 +49,21 @@ exclude_re = [
     # 0xF, 0xFF or 0xFFF, and the digit adjustment just above moves `r` past that value.
     'src/instructions\.rs:59:37: replace > with >= in Cpu<V>::adc',
     'src/instructions\.rs:99:37: replace > with >= in Cpu<V>::sbc',
+    # Found by the first GitHub run. `a | b` of disjoint bits again: a bank shifted to bit 16 and a
+    # 16-bit offset or pointer, two disjoint masks, and the disassembler's bytes shifted into place.
+    'src/addressing\.rs:79:31: replace \| with \^ in Cpu<V>::fetch_u24',
+    'src/addressing\.rs:94:31: replace \| with \^ in Cpu<V>::read_pointer_long',
+    'src/addressing\.rs:104:47: replace \| with \^ in Cpu<V>::index_cycle',
+    'src/addressing\.rs:127:30: replace \| with \^ in Cpu<V>::operand',
+    'src/addressing\.rs:140:30: replace \| with \^ in Cpu<V>::operand',
+    'src/addressing\.rs:145:32: replace \| with \^ in Cpu<V>::operand',
+    'src/addressing\.rs:161:30: replace \| with \^ in Cpu<V>::operand',
+    'src/addressing\.rs:170:32: replace \| with \^ in Cpu<V>::operand',
+    'src/addressing\.rs:191:32: replace \| with \^ in Cpu<V>::operand',
+    'src/disasm\.rs:17:63: replace \| with \^ in disassemble',
+    'src/disasm\.rs:19:19: replace \| with \^ in disassemble',
+    'src/disasm\.rs:20:21: replace \| with \^ in disassemble',
+    'src/registers\.rs:77:35: replace \| with \^ in Registers::pc24',
+    # The default `Bus::idle` has an empty body, so replacing the body with `()` changes nothing.
+    'src/bus\.rs:32:9: replace Bus::idle with \(\)',
 ]

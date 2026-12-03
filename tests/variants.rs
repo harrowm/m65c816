@@ -52,3 +52,34 @@ fn every_model_has_a_name_and_runs() {
     }
     assert_eq!(Model::ALL.len(), 3);
 }
+
+// ---- Found by mutation testing: the names and the run-time chip's accessors. ----
+
+#[test]
+fn model_names_and_display_are_exact() {
+    assert_eq!(Model::Wdc65C816.name(), "WDC 65C816");
+    assert_eq!(Model::Wdc65C802.name(), "WDC 65C802");
+    assert_eq!(Model::Ricoh5A22.name(), "Ricoh 5A22");
+    assert_eq!(Model::Ricoh5A22.to_string(), "Ricoh 5A22");
+    assert_eq!(format!("{}", Model::Wdc65C816), "WDC 65C816");
+}
+
+#[test]
+fn any_cpu_gives_access_to_its_registers_and_cycle_count() {
+    for model in Model::ALL {
+        let mut cpu = AnyCpu::new(*model);
+        assert_eq!(cpu.cycles(), 0, "{model}: a new CPU has run no cycles");
+        cpu.regs_mut().a = 0x1234;
+        cpu.regs_mut().x = 0x56;
+        assert_eq!((cpu.regs().a, cpu.regs().x), (0x1234, 0x56), "{model}");
+
+        let mut bus = RamBus::new();
+        bus.memory[0xFFFC] = 0x00;
+        bus.memory[0xFFFD] = 0x02;
+        bus.memory[0x0200] = 0xEA;
+        cpu.reset(&mut bus);
+        assert_eq!(cpu.cycles(), 7, "{model}: reset takes 7 cycles");
+        cpu.step(&mut bus);
+        assert_eq!(cpu.cycles(), 9, "{model}: a NOP takes 2 more");
+    }
+}

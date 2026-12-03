@@ -68,17 +68,21 @@ cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # flo
 ## Not done yet
 
 - ABORT, NMI hijacking, 65C802 pin differences (see README). A change to the README or CLAUDE.md reaches crates.io only with the next version.
-- Mutation testing (cargo-mutants). Done locally: `control.rs`, `lib.rs`, `instructions.rs` (3 real gaps
-  found and tested; the other survivors are equivalent and listed, with reasons, in
-  `.cargo/mutants.toml`, 36 of them). Not done: `addressing.rs` (3 equivalent misses so far),
-  `registers.rs`, `bus.rs`, `disasm.rs`, `opcodes.rs`, `model.rs`. Local runs are slow (~1 min a mutant, each
-  rebuilds): `LIMIT=500` (1/20 of SingleStep) with `-- --release --all-features --test single_step`,
-  then re-run the survivors with the whole suite, because the data has no WAI/STP/interrupt cases.
-  The rest goes to GitHub Actions: `.github/workflows/mutants.yml` (copied from m6502's; 20 shards,
-  round-robin, the whole suite in release mode, `-j 1`, SingleStep data from the CI cache; run it with
-  `gh workflow run mutants.yml`). NOT RUN YET: the first run may need tuning (disk, time per shard,
-  whether `--gitignore false` copies testdata/). New survivors: write a test, or if equivalent add
-  the exact name to `.cargo/mutants.toml`.
+- Mutation testing (cargo-mutants): DONE for every file but the generated `dispatch.rs`. First full run on
+  GitHub (run 47067375723, 3 Dec 2026, 20 shards, ~2 h 13 min, whole suite in release mode): 823
+  mutants, 783 caught, 3 timed out (counted as caught), 5 unviable, 31 missed. 14 of the misses were
+  equivalent and are in `.cargo/mutants.toml` (50 entries, with reasons; refresh the line:col if code
+  above one moves); the other 17 were real gaps (disassembler, `opcodes::length`, `Model`/`AnyCpu`
+  accessors, the default `Bus::idle_write_locked` and `stalled`) and now have tests, checked to fail
+  against each mutant. Earlier local passes found 3 more (reset's S low byte, a hardware interrupt's
+  first cycle, the last cycle of an implied instruction). Run it with `gh workflow run mutants.yml`
+  (`.github/workflows/mutants.yml`, copied from m6502's): before a release, or with the `files` input
+  after editing one file. A clean run reports 0 missed; a new miss is a real gap (write a test) or an
+  equivalent mutant (add its exact name to `.cargo/mutants.toml`). The tests read the data from
+  `M65C816_TESTDATA` if set (default `testdata/`). Measured on a runner: ~2 min a mutant (80 s build,
+  50 s test, a timeout mutant ~8 min); `-j 2` and the progress line are NOT yet tried on a run.
+  Local runs are slow (~1 min a mutant); use `LIMIT=500` and `--test single_step` for a fast pass, then
+  the whole suite on the survivors (the data has no WAI/STP/interrupt cases).
 - Ideas: a first machine (CPU-only SNES harness, F256-like flat machine).
 
 ## Working agreements with the owner
