@@ -59,7 +59,7 @@ jobs:
     name: Shard ${{ matrix.shard }}
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
