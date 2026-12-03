@@ -1,0 +1,52 @@
+# Mutants that cannot be told apart from the original code. Each is an equivalent mutant, checked
+# by hand against the code; the first passes over control.rs, lib.rs and instructions.rs found no
+# other survivors once the tests added in the same commits were in (see CLAUDE.md).
+#
+# The patterns name the line and column, so that a real mutant on the same line is not hidden. If
+# code above one of these lines moves, refresh the numbers with
+#   cargo mutants --list --re 'with \^'
+exclude_re = [
+    # `a | b` where `a` and `b` have no bits in common (a byte mask and a shifted bank, the stack
+    # page and the stack pointer's low byte, distinct single-bit flags), so `^` gives the same value.
+    'src/addressing\.rs:46:58: replace \| with \^ in Cpu<V>::ea_at',
+    'src/addressing\.rs:49:43: replace \| with \^ in Cpu<V>::ea_at',
+    'src/addressing\.rs:54:59: replace \| with \^ in Cpu<V>::ea_at',
+    'src/control\.rs:19:26: replace \| with \^ in Cpu<V>::push',
+    'src/control\.rs:29:26: replace \| with \^ in Cpu<V>::pull',
+    'src/control\.rs:56:34: replace \| with \^ in Cpu<V>::fix_stack',
+    'src/control\.rs:65:42: replace \| with \^ in Cpu<V>::p_changed',
+    'src/control\.rs:128:52: replace \| with \^ in Cpu<V>::stack_op',
+    'src/control\.rs:394:44: replace \| with \^ in Cpu<V>::block_move',
+    'src/control\.rs:395:40: replace \| with \^ in Cpu<V>::block_move',
+    'src/instructions\.rs:24:51: replace \| with \^ in Cpu<V>::set_nz',
+    'src/instructions\.rs:24:70: replace \| with \^ in Cpu<V>::set_nz',
+    'src/instructions\.rs:24:77: replace \| with \^ in Cpu<V>::set_nz',
+    'src/instructions\.rs:33:36: replace \| with \^ in Cpu<V>::set_a',
+    'src/instructions\.rs:56:34: replace \| with \^ in Cpu<V>::adc',
+    'src/instructions\.rs:69:30: replace \| with \^ in Cpu<V>::adc',
+    'src/instructions\.rs:146:28: replace \| with \^ in Cpu<V>::alu_modify',
+    'src/instructions\.rs:151:28: replace \| with \^ in Cpu<V>::alu_modify',
+    'src/instructions\.rs:293:38: replace \| with \^ in Cpu<V>::register_op',
+    'src/instructions\.rs:341:39: replace \| with \^ in Cpu<V>::register_op',
+    'src/instructions\.rs:344:39: replace \| with \^ in Cpu<V>::register_op',
+    'src/instructions\.rs:366:42: replace \| with \^ in Cpu<V>::register_op',
+    'src/instructions\.rs:369:34: replace \| with \^ in Cpu<V>::register_op',
+    'src/lib\.rs:114:34: replace \| with \^ in Cpu<V>::power_on',
+    'src/lib\.rs:114:49: replace \| with \^ in Cpu<V>::power_on',
+    'src/lib\.rs:137:30: replace \| with \^ in Cpu<V>::reset',
+    'src/lib\.rs:137:45: replace \| with \^ in Cpu<V>::reset',
+    'src/lib\.rs:141:22: replace \| with \^ in Cpu<V>::reset',
+    'src/lib\.rs:154:34: replace \| with \^ in Cpu<V>::reset',
+    'src/lib\.rs:177:34: replace \| with \^ in Cpu<V>::step',
+    'src/lib\.rs:334:40: replace \| with \^ in Cpu<V>::operand_addr',
+    'src/lib\.rs:377:49: replace \| with \^ in Cpu<V>::poll',
+    # `p | BREAK | MEMORY` with the second `|` mutated: Rust binds `&` and `^` tighter than `|`, so
+    # it becomes `p | (BREAK & MEMORY)` (that is `p`) or `p | (BREAK ^ MEMORY)` (`p | 0x30`). In
+    # emulation mode P already has bits 4 and 5, so neither changes the pushed byte.
+    'src/control\.rs:461:40: replace \| with & in Cpu<V>::interrupt_sequence',
+    'src/control\.rs:461:40: replace \| with \^ in Cpu<V>::interrupt_sequence',
+    # The decimal carry `r > 2^n - 1` against `r >= 2^n - 1`: they differ only when `r` is exactly
+    # 0xF, 0xFF or 0xFFF, and the digit adjustment just above moves `r` past that value.
+    'src/instructions\.rs:59:37: replace > with >= in Cpu<V>::adc',
+    'src/instructions\.rs:99:37: replace > with >= in Cpu<V>::sbc',
+]

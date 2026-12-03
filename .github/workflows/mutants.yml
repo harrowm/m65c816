@@ -1,0 +1,152 @@
+# Mutation testing, split across runners.
+#
+# Run it by hand (Actions tab -> "Mutation testing" -> Run workflow, or `gh workflow run
+# mutants.yml`), before a release. It is not part of the normal CI: a full run is heavy.
+#
+# `cargo mutants` changes the crate's code one small step at a time and checks that the tests
+# notice. Unlike a crate with only hand-written tests, most of the checking here is done by the
+# SingleStepTests (5 million cases) and the SNES and Dormann ROMs, so every shard needs the test
+# data, and runs the whole suite in release mode. Mutants that cannot change behaviour are
+# excluded in .cargo/mutants.toml, so a clean run reports 0 missed.
+#
+# Design (copied from the m6502 repository's mutants.yml, with the changes the test data needs):
+# - round-robin sharding: the default (consecutive slices) puts the slow files on a few shards;
+# - one `prepare` job fills the SingleStepTests cache first, so the shards do not all download
+#   2.7 GB at once and race to save it (it is the same key CI uses, so it is usually warm);
+# - `--gitignore false`, so the git-ignored testdata/ is copied into each scratch tree, and
+#   `-j 1`, so there is one copy of it per runner (it is about 3 GB);
+# - REQUIRE_TEST_DATA=1: if the data did not arrive the baseline fails loudly, and does not skip.
+name: Mutation testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: "Space-separated source files to mutate (default: all except the generated dispatch.rs)"
+        required: false
+        default: "src/lib.rs src/control.rs src/addressing.rs src/instructions.rs src/registers.rs src/bus.rs src/disasm.rs src/opcodes.rs src/model.rs"
+
+env:
+  CARGO_TERM_COLOR: always
+  # A test whose data is missing must FAIL, not quietly skip.
+  REQUIRE_TEST_DATA: "1"
+  # Each mutant is built from scratch; debug info only slows the build and the link.
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+  SHARDS: 20
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    name: Fill the test-data cache
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Find the current SingleStepTests commit
+        id: singlestep
+        run: echo "sha=$(git ls-remote https://github.com/SingleStepTests/65816 HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
+      - name: Cache the SingleStepTests
+        uses: actions/cache@v6
+        with:
+          path: testdata/65816
+          key: singlestep-${{ steps.singlestep.outputs.sha }}
+      - name: Download them if the cache was cold
+        run: ./scripts/fetch_tests.sh
+
+  mutants:
+    name: Shard ${{ matrix.shard }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cc65 (builds the decimal test)
+        run: sudo apt-get update && sudo apt-get install -y cc65
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+
+      - name: Find the current SingleStepTests commit
+        id: singlestep
+        run: echo "sha=$(git ls-remote https://github.com/SingleStepTests/65816 HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
+      - name: Restore the SingleStepTests
+        uses: actions/cache/restore@v6
+        with:
+          path: testdata/65816
+          key: singlestep-${{ steps.singlestep.outputs.sha }}
+          fail-on-cache-miss: true
+      - name: Get the other CPU test suites
+        run: ./scripts/fetch_tests.sh
+
+      - name: Run this shard
+        env:
+          FILES: ${{ inputs.files }}
+        run: |
+          file_args=()
+          for f in $FILES; do file_args+=(-f "$f"); done
+          # Round-robin, because the default (consecutive slices) would put all the slow-to-build
+          # control.rs and instructions.rs mutants on a few shards.
+          set +e
+          cargo mutants --all-features --no-shuffle --gitignore false \
+            --sharding round-robin --shard "${{ matrix.shard }}/$SHARDS" \
+            --minimum-test-timeout 60 -j 1 \
+            "${file_args[@]}" \
+            -- --release
+          code=$?
+          set -e
+          echo "cargo-mutants exit code: $code"
+          # 0: every mutant caught. 3: some timed out, which counts as caught (a mutant that
+          # hangs the CPU is noticed). 2: a mutant was missed: the shard still passes, so that
+          # its results are uploaded, and the Report job fails the run. Anything else is an error.
+          case $code in 0|2|3) exit 0 ;; *) exit 1 ;; esac
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants-shard-${{ matrix.shard }}
+          path: mutants.out
+          if-no-files-found: warn
+
+  report:
+    name: Report
+    needs: mutants
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutants-shard-*
+          path: results
+      - name: Summarise
+        run: |
+          total() { cat results/*/"$1".txt 2>/dev/null | grep -c . || true; }
+          caught=$(total caught); missed=$(total missed); timeout=$(total timeout); unviable=$(total unviable)
+          shards=$(ls -d results/mutants-shard-* 2>/dev/null | wc -l)
+          {
+            echo "### Mutation testing"
+            echo
+            echo "$shards of $SHARDS shards reported."
+            echo
+            echo "| caught | missed | timed out | unviable |"
+            echo "|---|---|---|---|"
+            echo "| $caught | $missed | $timeout | $unviable |"
+            if [ "$missed" -gt 0 ]; then
+              echo
+              echo "#### Missed"
+              echo
+              echo '```'
+              cat results/*/missed.txt
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$shards" -eq "$SHARDS"
+          test "$missed" -eq 0

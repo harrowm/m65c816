@@ -68,19 +68,17 @@ cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # flo
 ## Not done yet
 
 - ABORT, NMI hijacking, 65C802 pin differences (see README). A change to the README or CLAUDE.md reaches crates.io only with the next version.
-- Mutation testing (cargo-mutants), unfinished. `src/control.rs` is DONE (145 mutants): one real gap
-  (the address of a hardware interrupt's first cycle), now tested. The other misses are equivalent:
-  `|` vs `^` on non-overlapping bits (`push`, `pull`, `fix_stack`, `p_changed`, `stack_op`,
-  `block_move`, `ea_at`), and `p | BREAK & MEMORY` in `interrupt_sequence` (precedence makes it
-  `p`, and P already has bits 4 and 5 in emulation mode). `src/lib.rs` is DONE (156 mutants; first pass 71 missed, full-suite recheck 15
-  missed): two real gaps, now tested (reset from an S whose low byte is not $FF; the last cycle of an
-  implied instruction), the rest equivalent (`|` vs `^` again, and `p`'s bits in `poll`). To do:
-  `instructions.rs` (357 mutants; first pass started), `addressing.rs` (3 equivalent misses in
-  `ea_at` so far, 18 of ~130 done), `registers.rs`, then the other files.
-  Speed: ~1 min per mutant, each rebuilds (~100 s build). Run with `LIMIT=500` (1/20 of SingleStep)
-  and `-- --release --all-features --test single_step`, then re-run the survivors with the whole
-  suite (no LIMIT, no `--test`), because the data has no WAI/STP/interrupt cases and the other
-  test files cover those. Use `--re 'file\.rs:(line|line):'` to pick mutants, `--shard k/n` to split.
+- Mutation testing (cargo-mutants). Done locally: `control.rs`, `lib.rs`, `instructions.rs` (3 real gaps
+  found and tested; the other survivors are equivalent and listed, with reasons, in
+  `.cargo/mutants.toml`, 36 of them). Not done: `addressing.rs` (3 equivalent misses so far),
+  `registers.rs`, `bus.rs`, `disasm.rs`, `opcodes.rs`, `model.rs`. Local runs are slow (~1 min a mutant, each
+  rebuilds): `LIMIT=500` (1/20 of SingleStep) with `-- --release --all-features --test single_step`,
+  then re-run the survivors with the whole suite, because the data has no WAI/STP/interrupt cases.
+  The rest goes to GitHub Actions: `.github/workflows/mutants.yml` (copied from m6502's; 20 shards,
+  round-robin, the whole suite in release mode, `-j 1`, SingleStep data from the CI cache; run it with
+  `gh workflow run mutants.yml`). NOT RUN YET: the first run may need tuning (disk, time per shard,
+  whether `--gitignore false` copies testdata/). New survivors: write a test, or if equivalent add
+  the exact name to `.cargo/mutants.toml`.
 - Ideas: a first machine (CPU-only SNES harness, F256-like flat machine).
 
 ## Working agreements with the owner
