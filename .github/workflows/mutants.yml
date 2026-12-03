@@ -27,6 +27,10 @@ on:
         description: "Space-separated source files to mutate (default: all except the generated dispatch.rs)"
         required: false
         default: "src/lib.rs src/control.rs src/addressing.rs src/instructions.rs src/registers.rs src/bus.rs src/disasm.rs src/opcodes.rs src/model.rs"
+      jobs:
+        description: "Mutants to run at once on each runner (it has 4 cores; the first run used 1)"
+        required: false
+        default: "2"
 
 env:
   CARGO_TERM_COLOR: always
@@ -93,6 +97,7 @@ jobs:
       - name: Run this shard
         env:
           FILES: ${{ inputs.files }}
+          JOBS: ${{ inputs.jobs }}
         run: |
           file_args=()
           for f in $FILES; do file_args+=(-f "$f"); done
@@ -115,7 +120,7 @@ jobs:
           ) &
           progress=$!
           set +e
-          cargo mutants "${args[@]}" --minimum-test-timeout 60 -j 2 -- --release
+          cargo mutants "${args[@]}" --minimum-test-timeout 60 -j "$JOBS" -- --release
           code=$?
           set -e
           kill $progress 2>/dev/null || true
