@@ -65,27 +65,33 @@ python3 -I scripts/gen_dispatch.py             # regenerate src/dispatch.rs afte
 cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # floor in coverage-floors.txt
 ```
 
+## Mutation testing: done
+
+Every source file but the generated `dispatch.rs` has been mutation-tested (`cargo-mutants`). Run 2
+(47111440956, 3 Dec 2026, after the new tests): 0 missed, 800 caught, 3 timed out (counted as caught),
+5 unviable, in 102 min on 20 GitHub runners. Run 1 (`-j 1`, 134 min) found 31 misses: 14 equivalent,
+17 real gaps, all now tested; local passes found 3 more earlier. The README says so (Testing).
+
+- Run it: `gh workflow run mutants.yml` (`.github/workflows/mutants.yml`, copied from m6502's; 20 shards,
+  round-robin, the whole suite in release mode, SingleStep data from the CI cache via a `prepare` job).
+  Inputs: `files` (default: all but dispatch.rs) and `jobs` (mutants per 4-core runner, default 3;
+  `-j 1` 134 min, `-j 3` 102 min, `-j 4` not tried). Before a release, or with `files` after editing one.
+- A clean run reports 0 missed and the Report job is green. A new miss is a real gap (write a test, and
+  check it fails against the mutant) or an equivalent mutant (add its exact name to
+  `.cargo/mutants.toml`, 50 entries with reasons; refresh line:col if code above one moves).
+- The tests read the data from `M65C816_TESTDATA` if set (default `testdata/`).
+- `[progress]` lines are in the live log in the browser every 5 min (not via the API: a finished
+  job's log only). A caught mutant prints nothing.
+- Locally it is slow (~1 min a mutant, each rebuilds): `LIMIT=500` and `-- --release --all-features
+  --test single_step` for a fast pass, then the whole suite on the survivors (the data has no
+  WAI/STP/interrupt cases). Prefer GitHub.
+
 ## Not done yet
 
-- ABORT, NMI hijacking, 65C802 pin differences (see README). A change to the README or CLAUDE.md reaches crates.io only with the next version.
-- Mutation testing (cargo-mutants): DONE for every file but the generated `dispatch.rs`. First full run on
-  GitHub (run 47067375723, 3 Dec 2026, 20 shards, ~2 h 13 min, whole suite in release mode): 822
-  mutants (18 shards of 41 and 2 of 42; my local list says 823), 783 caught, 3 timed out (counted as caught), 5 unviable, 31 missed. 14 of the misses were
-  equivalent and are in `.cargo/mutants.toml` (50 entries, with reasons; refresh the line:col if code
-  above one moves); the other 17 were real gaps (disassembler, `opcodes::length`, `Model`/`AnyCpu`
-  accessors, the default `Bus::idle_write_locked` and `stalled`) and now have tests, checked to fail
-  against each mutant. Earlier local passes found 3 more (reset's S low byte, a hardware interrupt's
-  first cycle, the last cycle of an implied instruction). Run it with `gh workflow run mutants.yml`
-  (`.github/workflows/mutants.yml`, copied from m6502's): before a release, or with the `files` input
-  after editing one file. A clean run reports 0 missed; a new miss is a real gap (write a test) or an
-  equivalent mutant (add its exact name to `.cargo/mutants.toml`). The tests read the data from
-  `M65C816_TESTDATA` if set (default `testdata/`). Measured on a runner (4 cores): ~2 min a mutant at `-j 1` (80 s build,
-  50 s test, a timeout mutant ~8 min). A second run (47111440956, `-j 3`, after the new tests) reported
-  0 missed in 102 min against 134 min at `-j 1`, with the same 3 timeouts; `-j 3` is the default
-  (`-j 4` not tried). The progress line is in the live log in the browser (not via the API).
-  Local runs are slow (~1 min a mutant); use `LIMIT=500` and `--test single_step` for a fast pass, then
-  the whole suite on the survivors (the data has no WAI/STP/interrupt cases).
-- Ideas: a first machine (CPU-only SNES harness, F256-like flat machine).
+- ABORT, NMI hijacking, 65C802 pin differences (see README).
+- Ideas: a first machine (CPU-only SNES harness, F256-like flat machine). An Apple IIGS emulator is a
+  much bigger job (weeks); a separate repo depending on the published crate is the way.
+- A change to the README or CLAUDE.md reaches crates.io only with the next version (0.2.1 is current).
 
 ## Working agreements with the owner
 
@@ -96,3 +102,8 @@ cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # flo
   `git commit -F file`. They/them for people with unstated pronouns. Document decisions made
   while the owner is away.
 - Don't run heavy benchmarks without a heads-up; keep README text short and plain.
+- The owner's Mac runs other jobs overnight (the disk once filled to 100%): put heavy runs on GitHub
+  Actions, and never stop or kill a process that is not yours (the m6502 session runs its own
+  cargo-mutants here). To pause your own run, `kill -STOP` its process tree, not everything named rustc.
+- When asked for progress every N minutes, use a Monitor (it expires after 30 minutes: re-arm it).
+- m6502 already has generated opcode dispatch (its 0.4.1, 1.3x to 1.6x faster): nothing to do there.
