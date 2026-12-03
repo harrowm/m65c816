@@ -69,8 +69,8 @@ cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # flo
 
 - ABORT, NMI hijacking, 65C802 pin differences (see README). A change to the README or CLAUDE.md reaches crates.io only with the next version.
 - Mutation testing (cargo-mutants): DONE for every file but the generated `dispatch.rs`. First full run on
-  GitHub (run 47067375723, 3 Dec 2026, 20 shards, ~2 h 13 min, whole suite in release mode): 823
-  mutants, 783 caught, 3 timed out (counted as caught), 5 unviable, 31 missed. 14 of the misses were
+  GitHub (run 47067375723, 3 Dec 2026, 20 shards, ~2 h 13 min, whole suite in release mode): 822
+  mutants (18 shards of 41 and 2 of 42; my local list says 823), 783 caught, 3 timed out (counted as caught), 5 unviable, 31 missed. 14 of the misses were
   equivalent and are in `.cargo/mutants.toml` (50 entries, with reasons; refresh the line:col if code
   above one moves); the other 17 were real gaps (disassembler, `opcodes::length`, `Model`/`AnyCpu`
   accessors, the default `Bus::idle_write_locked` and `stalled`) and now have tests, checked to fail
