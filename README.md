@@ -160,6 +160,8 @@ The SNES ROMs run on a tiny SNES host in `tests/common/snes.rs` (LoROM, WRAM, a 
 `OPCODE=a9 MODE=n LIMIT=200 VERBOSE=1 cargo test --release --test single_step -- --nocapture`
 runs part of the SingleStep suite. The decimal test needs `ca65` (`brew install cc65`).
 
+The tests themselves have been checked with mutation testing (`cargo-mutants`): every source file but the generated `dispatch.rs` was changed one small step at a time (about 800 changes), and the whole suite was run against each one. Every change that alters behaviour is caught by a test; the few that cannot alter behaviour are listed with their reasons in `.cargo/mutants.toml`. The run is split over 20 GitHub runners (`.github/workflows/mutants.yml`, started by hand before a release).
+
 ## Licence
 
 MIT OR Apache-2.0.
