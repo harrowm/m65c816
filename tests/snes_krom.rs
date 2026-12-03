@@ -15,10 +15,9 @@ use std::path::Path;
 use common::snes::Snes;
 use m65c816::{Cpu, Ricoh5A22};
 
-const DIR: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/testdata/krom-snes/CPUTest/CPU"
-);
+fn data_dir() -> std::path::PathBuf {
+    common::testdata("krom-snes/CPUTest/CPU")
+}
 
 /// What running one ROM came to.
 enum Outcome {
@@ -76,7 +75,7 @@ fn run_rom(path: &Path) -> Outcome {
 
 #[test]
 fn krom_snes_cpu_tests() {
-    let dir = Path::new(DIR);
+    let dir = &data_dir();
     if !dir.exists() {
         assert!(
             !common::require_data(),

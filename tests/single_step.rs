@@ -28,7 +28,9 @@ static SKIPPED: AtomicUsize = AtomicUsize::new(0);
 /// The two chips' tests share the `SKIPPED` count, so they take turns.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
-const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/65816/v1");
+fn data_dir() -> std::path::PathBuf {
+    common::testdata("65816/v1")
+}
 
 #[derive(Deserialize)]
 struct State {
@@ -275,7 +277,7 @@ fn run_file<V: Variant>(path: &Path, opcode: u8, limit: usize) -> (usize, usize,
 }
 
 fn run_suite<V: Variant>() {
-    if !Path::new(DIR).exists() {
+    if !data_dir().exists() {
         assert!(
             !common::require_data(),
             "SingleStepTests/65816 data missing: run scripts/fetch_tests.sh"
@@ -314,7 +316,7 @@ fn run_suite<V: Variant>() {
                     let Some(&(opcode, mode)) = jobs.get(i) else {
                         break;
                     };
-                    let path = Path::new(DIR).join(format!("{opcode:02x}.{mode}.json"));
+                    let path = data_dir().join(format!("{opcode:02x}.{mode}.json"));
                     let (n, failures, first) = run_file::<V>(&path, opcode, limit);
                     let mut report = report.lock().unwrap();
                     report.0 += n;

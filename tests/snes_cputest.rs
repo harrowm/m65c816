@@ -10,16 +10,16 @@
 
 mod common;
 
-use std::path::Path;
-
 use common::snes::Snes;
 use m65c816::{Cpu, Ricoh5A22};
 
-const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/snes-tests/cputest");
+fn data_dir() -> std::path::PathBuf {
+    common::testdata("snes-tests/cputest")
+}
 
 /// The description of test `number` from the generated `tests-full.txt`.
 fn describe(number: u16) -> String {
-    let text = std::fs::read_to_string(Path::new(DIR).join("tests-full.txt")).unwrap_or_default();
+    let text = std::fs::read_to_string(data_dir().join("tests-full.txt")).unwrap_or_default();
     let header = format!("Test {number:04x}:");
     let mut lines = text.lines().skip_while(|l| !l.starts_with(&header));
     let mut out: Vec<&str> = lines.next().into_iter().collect();
@@ -29,7 +29,7 @@ fn describe(number: u16) -> String {
 
 #[test]
 fn snes_cputest_rom() {
-    let rom_path = Path::new(DIR).join("cputest-full.sfc");
+    let rom_path = data_dir().join("cputest-full.sfc");
     if !rom_path.exists() {
         assert!(
             !common::require_data(),

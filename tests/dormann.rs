@@ -5,16 +5,11 @@
 
 mod common;
 
-use std::path::Path;
-
 use m65c816::{Cpu, RamBus};
 
 #[test]
 fn dormann_functional_test_in_emulation_mode() {
-    let image = Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/testdata/6502_65C02_functional_tests/bin_files/6502_functional_test.bin"
-    ));
+    let image = &common::testdata("6502_65C02_functional_tests/bin_files/6502_functional_test.bin");
     if !image.exists() {
         assert!(
             !common::require_data(),
@@ -98,10 +93,7 @@ impl m65c816::Bus for Feedback {
 
 #[test]
 fn dormann_interrupt_test_in_emulation_mode() {
-    let image = Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/testdata/mre_interrupt/65C02_interrupt_test.bin"
-    ));
+    let image = &common::testdata("mre_interrupt/65C02_interrupt_test.bin");
     if !image.exists() {
         assert!(
             !common::require_data(),

@@ -5,16 +5,11 @@
 
 mod common;
 
-use std::path::Path;
-
 use m65c816::{Cpu, RamBus};
 
 #[test]
 fn clark_decimal_test_65816() {
-    let image = Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/testdata/amb5l_ca65/ca65/65816_decimal_test.bin"
-    ));
+    let image = &common::testdata("amb5l_ca65/ca65/65816_decimal_test.bin");
     if !image.exists() {
         assert!(
             !common::require_data(),

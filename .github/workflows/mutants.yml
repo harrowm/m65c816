@@ -13,9 +13,11 @@
 # - round-robin sharding: the default (consecutive slices) puts the slow files on a few shards;
 # - one `prepare` job fills the SingleStepTests cache first, so the shards do not all download
 #   2.7 GB at once and race to save it (it is the same key CI uses, so it is usually warm);
-# - `--gitignore false`, so the git-ignored testdata/ is copied into each scratch tree, and
-#   `-j 1`, so there is one copy of it per runner (it is about 3 GB);
-# - REQUIRE_TEST_DATA=1: if the data did not arrive the baseline fails loudly, and does not skip.
+# - the tests find the data through M65C816_TESTDATA, so the scratch trees cargo-mutants makes
+#   (one per `-j` job) share the one 3 GB copy in the checkout instead of each copying it, and
+#   two mutants can run at once on the 4-core runner;
+# - REQUIRE_TEST_DATA=1: if the data did not arrive the baseline fails loudly, and does not skip;
+# - a progress line every 5 minutes (caught or silent mutants leave no other trace in the log).
 name: Mutation testing
 
 on:
@@ -60,6 +62,8 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    env:
+      M65C816_TESTDATA: ${{ github.workspace }}/testdata
     strategy:
       fail-fast: false
       matrix:
@@ -94,14 +98,27 @@ jobs:
           for f in $FILES; do file_args+=(-f "$f"); done
           # Round-robin, because the default (consecutive slices) would put all the slow-to-build
           # control.rs and instructions.rs mutants on a few shards.
+          args=(--all-features --no-shuffle --sharding round-robin --shard "${{ matrix.shard }}/$SHARDS"
+                "${file_args[@]}")
+          total=$(cargo mutants --list "${args[@]}" 2>/dev/null | grep -c . || true)
+          echo "This shard has $total mutants."
+          # A caught mutant prints nothing, so say how far we are every 5 minutes.
+          (
+            while sleep 300; do
+              n=0; line=""
+              for f in caught missed timeout unviable; do
+                c=$(cat mutants.out/$f.txt 2>/dev/null | grep -c . || true)
+                n=$((n + c)); line="$line $f=$c"
+              done
+              echo "[progress] $(date -u +%H:%M) $n/$total done:$line"
+            done
+          ) &
+          progress=$!
           set +e
-          cargo mutants --all-features --no-shuffle --gitignore false \
-            --sharding round-robin --shard "${{ matrix.shard }}/$SHARDS" \
-            --minimum-test-timeout 60 -j 1 \
-            "${file_args[@]}" \
-            -- --release
+          cargo mutants "${args[@]}" --minimum-test-timeout 60 -j 2 -- --release
           code=$?
           set -e
+          kill $progress 2>/dev/null || true
           echo "cargo-mutants exit code: $code"
           # 0: every mutant caught. 3: some timed out, which counts as caught (a mutant that
           # hangs the CPU is noticed). 2: a mutant was missed: the shard still passes, so that
