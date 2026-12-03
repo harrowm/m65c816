@@ -79,8 +79,10 @@ cargo llvm-cov --all-features --no-report && ./scripts/check_coverage.sh   # flo
   (`.github/workflows/mutants.yml`, copied from m6502's): before a release, or with the `files` input
   after editing one file. A clean run reports 0 missed; a new miss is a real gap (write a test) or an
   equivalent mutant (add its exact name to `.cargo/mutants.toml`). The tests read the data from
-  `M65C816_TESTDATA` if set (default `testdata/`). Measured on a runner: ~2 min a mutant (80 s build,
-  50 s test, a timeout mutant ~8 min); `-j 2` and the progress line are NOT yet tried on a run.
+  `M65C816_TESTDATA` if set (default `testdata/`). Measured on a runner (4 cores): ~2 min a mutant at `-j 1` (80 s build,
+  50 s test, a timeout mutant ~8 min). A second run (47111440956, `-j 3`, after the new tests) reported
+  0 missed in 102 min against 134 min at `-j 1`, with the same 3 timeouts; `-j 3` is the default
+  (`-j 4` not tried). The progress line is in the live log in the browser (not via the API).
   Local runs are slow (~1 min a mutant); use `LIMIT=500` and `--test single_step` for a fast pass, then
   the whole suite on the survivors (the data has no WAI/STP/interrupt cases).
 - Ideas: a first machine (CPU-only SNES harness, F256-like flat machine).

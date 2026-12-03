@@ -28,9 +28,9 @@ on:
         required: false
         default: "src/lib.rs src/control.rs src/addressing.rs src/instructions.rs src/registers.rs src/bus.rs src/disasm.rs src/opcodes.rs src/model.rs"
       jobs:
-        description: "Mutants to run at once on each runner (it has 4 cores; the first run used 1)"
+        description: "Mutants to run at once on each runner (it has 4 cores). 1: 134 min, 3: 102 min, same results"
         required: false
-        default: "2"
+        default: "3"
 
 env:
   CARGO_TERM_COLOR: always
