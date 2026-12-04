@@ -9,6 +9,9 @@
 A cycle-accurate WDC 65C816 and 65C802 core for emulators, in Rust. The sequel to
 [`m6502`](https://github.com/harrowm/m6502).
 
+**See it in use:** [`apple2gs-rs`](https://crates.io/crates/apple2gs-rs) ([source](https://github.com/harrowm/apple2gs-rs)),
+a cycle-accurate Apple IIGS emulator built on this core.
+
 * **Every bus access, in order.** The core makes the same reads and writes as the real
   chip, including the internal cycles in which the chip uses no bus. Each access is one
   clock, so your machine can advance its video, timers and sound inside `Bus::read`,
