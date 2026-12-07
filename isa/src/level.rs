@@ -145,3 +145,15 @@ impl CpuLevel {
         LEVELS.iter().filter(|&&level| level <= self).count()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `build` normally runs only at compile time; run it here too, so the classification is
+    /// checked at run time (and coverage tools can see the code).
+    #[test]
+    fn the_static_table_is_what_build_computes() {
+        assert!(build() == LEVELS);
+    }
+}
