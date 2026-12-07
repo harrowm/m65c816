@@ -25,6 +25,10 @@ fn immediates_follow_their_flag() {
 
 #[test]
 fn fixed_length_special_cases() {
+    assert_eq!(OPCODES[0xEA], (Mnemonic::NOP, Mode::Implied));
+    assert_eq!(length(0xEA, true, true), 1);
+    assert_eq!(OPCODES[0x0A], (Mnemonic::ASL, Mode::Accumulator));
+    assert_eq!(length(0x0A, true, true), 1);
     assert_eq!(OPCODES[0x42], (Mnemonic::WDM, Mode::Immediate8));
     assert_eq!(length(0x42, true, true), 2);
     assert_eq!(OPCODES[0x54], (Mnemonic::MVN, Mode::BlockMove));

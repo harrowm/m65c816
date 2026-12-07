@@ -462,3 +462,61 @@ pub fn length(opcode: u8, m8: bool, x8: bool) -> u8 {
         _ => 2,
     }
 }
+
+const MNEMONIC_SLOTS: usize = 128;
+const MODE_SLOTS: usize = 32;
+const NO_OPCODE: u16 = u16::MAX;
+
+const fn build_reverse() -> [[u16; MODE_SLOTS]; MNEMONIC_SLOTS] {
+    let mut table = [[NO_OPCODE; MODE_SLOTS]; MNEMONIC_SLOTS];
+    let mut opcode = 0;
+    while opcode < 256 {
+        let (mnemonic, mode) = OPCODES[opcode];
+        let (m, d) = (mnemonic as usize, mode as usize);
+        assert!(
+            m < MNEMONIC_SLOTS && d < MODE_SLOTS,
+            "grow the reverse table"
+        );
+        assert!(
+            table[m][d] == NO_OPCODE,
+            "two opcodes with the same mnemonic and mode"
+        );
+        table[m][d] = opcode as u16;
+        opcode += 1;
+    }
+    table
+}
+
+/// Built at compile time from [`OPCODES`]; the build fails if two opcodes share a
+/// `(mnemonic, mode)` pair.
+static REVERSE: [[u16; MODE_SLOTS]; MNEMONIC_SLOTS] = build_reverse();
+
+/// The opcode byte for a mnemonic in an addressing mode, if the CPU has one: the inverse of
+/// [`OPCODES`].
+pub fn opcode_for(mnemonic: Mnemonic, mode: Mode) -> Option<u8> {
+    match REVERSE[mnemonic as usize][mode as usize] {
+        NO_OPCODE => None,
+        opcode => Some(opcode as u8),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `build_reverse` normally runs only at compile time; run it here too, so the table is
+    /// checked at run time (and coverage tools can see the code).
+    #[test]
+    fn reverse_table_is_the_inverse_of_the_opcode_table() {
+        let rebuilt = build_reverse();
+        assert!(rebuilt == REVERSE);
+        assert_eq!(
+            rebuilt
+                .iter()
+                .flatten()
+                .filter(|&&slot| slot != NO_OPCODE)
+                .count(),
+            256
+        );
+    }
+}
