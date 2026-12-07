@@ -1,6 +1,6 @@
 [package]
 name = "m65c816"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 rust-version = "1.85"
 description = "A cycle-accurate 65C816 / 65C802 core: every bus access in order, dummy cycles included; no_std"
@@ -25,7 +25,7 @@ std = []
 serde = ["dep:serde"]
 
 [dependencies]
-m65c816-isa = { path = "isa", version = "0.1.0" }
+m65c816-isa = { path = "isa", version = "0.2.0" }
 serde = { version = "1.0.229", default-features = false, features = ["derive"], optional = true }
 
 [dev-dependencies]
