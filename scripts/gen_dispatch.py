@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates src/dispatch.rs from the OPCODES table in src/opcodes.rs.
+"""Generates src/dispatch.rs from the OPCODES table in isa/src/opcodes.rs.
 
     python3 -I scripts/gen_dispatch.py
 
@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-source = (root / "src/opcodes.rs").read_text()
+source = (root / "isa/src/opcodes.rs").read_text()
 table = source[source.index("pub const OPCODES"):]
 table = table[table.index("= [") + 3:]
 table = table[: table.index("];")]

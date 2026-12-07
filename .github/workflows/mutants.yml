@@ -26,7 +26,7 @@ on:
       files:
         description: "Space-separated source files to mutate (default: all except the generated dispatch.rs)"
         required: false
-        default: "src/lib.rs src/control.rs src/addressing.rs src/instructions.rs src/registers.rs src/bus.rs src/disasm.rs src/opcodes.rs src/model.rs"
+        default: "src/lib.rs src/control.rs src/addressing.rs src/instructions.rs src/registers.rs src/bus.rs src/model.rs isa/src/disasm.rs isa/src/opcodes.rs isa/src/flags.rs"
       jobs:
         description: "Mutants to run at once on each runner (it has 4 cores). 1: 134 min, 3: 102 min, same results"
         required: false
@@ -103,7 +103,7 @@ jobs:
           for f in $FILES; do file_args+=(-f "$f"); done
           # Round-robin, because the default (consecutive slices) would put all the slow-to-build
           # control.rs and instructions.rs mutants on a few shards.
-          args=(--all-features --no-shuffle --sharding round-robin --shard "${{ matrix.shard }}/$SHARDS"
+          args=(--all-features --workspace --test-workspace=true --no-shuffle --sharding round-robin --shard "${{ matrix.shard }}/$SHARDS"
                 "${file_args[@]}")
           total=$(cargo mutants --list "${args[@]}" 2>/dev/null | grep -c . || true)
           echo "This shard has $total mutants."

@@ -22,6 +22,7 @@ decisions (section 9) and `README.md` for what is unsettled.
   256-arm match whose arms call `#[inline(always)]` handlers with literal mnemonic/mode, so the
   compiler specialises each opcode (1.65x over the old runtime match). Tried and rejected:
   branchless `m8()`/`x8()` (slower), fat LTO (no change).
+- Workspace: `isa/` is the `m65c816-isa` crate (opcode table, `disasm`, `flags`; no_std, zero deps), shared with the `as65c816` assembler (`~/as65c816`). `m65c816` re-exports `opcodes`, `disasm` and `flags`, so public paths are unchanged. `Model` stays here (`#[non_exhaustive]` is per-crate). `scripts/gen_dispatch.py` reads `isa/src/opcodes.rs`. Publish `m65c816-isa` before `m65c816` (`cargo publish --workspace` does it in order).
 - Layout: `lib.rs` (cpu, cycle helpers, step, reset), `addressing.rs` (`Ea` = where an operand
   is; `operand`, `load`, `store`, `modify`), `instructions.rs` (ALU, read/write/modify ops,
   register ops), `control.rs` (stack, branches, jumps, calls, RTI, block move, WAI/STP,

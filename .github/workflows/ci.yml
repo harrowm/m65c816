@@ -29,12 +29,12 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       # For embedded and WASM use: it must build without std on a target with none.
       - run: rustup target add thumbv7em-none-eabi
-      - run: cargo build --no-default-features --target thumbv7em-none-eabi
+      - run: cargo build --workspace --no-default-features --target thumbv7em-none-eabi
       - run: cargo build --all-features
-      - run: cargo publish --dry-run --allow-dirty
+      - run: cargo publish --workspace --dry-run --allow-dirty
 
   test:
     name: Tests
@@ -67,7 +67,7 @@ jobs:
           CASE_COUNT_FILE: ${{ github.workspace }}/cases.txt
         run: |
           rm -f cases.txt
-          cargo test --all-features --no-fail-fast 2>&1 | tee test.log
+          cargo test --workspace --all-features --no-fail-fast 2>&1 | tee test.log
 
       - name: Summarise
         if: always()
@@ -127,7 +127,7 @@ jobs:
       - name: Get the CPU test suites
         run: ./scripts/fetch_tests.sh
       - name: Run the tests, recording coverage
-        run: cargo llvm-cov --all-features --no-report --no-fail-fast
+        run: cargo llvm-cov --workspace --all-features --no-report --no-fail-fast
       - name: Check each module against its floor
         run: ./scripts/check_coverage.sh | tee coverage.txt
       - name: Summarise

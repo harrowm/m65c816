@@ -1,6 +1,6 @@
 [package]
 name = "m65c816"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 rust-version = "1.85"
 description = "A cycle-accurate 65C816 / 65C802 core: every bus access in order, dummy cycles included; no_std"
@@ -9,10 +9,13 @@ repository = "https://github.com/harrowm/m65c816"
 readme = "README.md"
 keywords = ["65816", "emulator", "cpu", "retro", "no_std"]
 categories = ["emulators", "no-std"]
-exclude = [".github", "badges", "scripts", "coverage-floors.txt", "rustfmt.toml", "plan.md"]
+exclude = ["isa", ".github", "badges", "scripts", "coverage-floors.txt", "rustfmt.toml", "plan.md"]
 
 [package.metadata.docs.rs]
 all-features = true
+
+[workspace]
+members = ["isa"]
 
 [features]
 default = ["std"]
@@ -22,6 +25,7 @@ std = []
 serde = ["dep:serde"]
 
 [dependencies]
+m65c816-isa = { path = "isa", version = "0.1.0" }
 serde = { version = "1.0.229", default-features = false, features = ["derive"], optional = true }
 
 [dev-dependencies]
