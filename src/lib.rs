@@ -29,15 +29,14 @@ use serde::{Deserialize, Serialize};
 mod addressing;
 pub mod bus;
 mod control;
-pub mod disasm;
 mod dispatch;
 mod instructions;
 pub mod model;
-pub mod opcodes;
 pub mod registers;
 pub mod variant;
 
 pub use bus::{Bus, RamBus};
+pub use m65c816_isa::{disasm, opcodes};
 pub use model::{AnyCpu, Model};
 pub use registers::{Registers, flags};
 pub use variant::{Ricoh5A22, Variant, W65C802, W65C816};

@@ -60,9 +60,9 @@ exclude_re = [
     'src/addressing\.rs:161:30: replace \| with \^ in Cpu<V>::operand',
     'src/addressing\.rs:170:32: replace \| with \^ in Cpu<V>::operand',
     'src/addressing\.rs:191:32: replace \| with \^ in Cpu<V>::operand',
-    'src/disasm\.rs:17:63: replace \| with \^ in disassemble',
-    'src/disasm\.rs:19:19: replace \| with \^ in disassemble',
-    'src/disasm\.rs:20:21: replace \| with \^ in disassemble',
+    'isa/src/disasm\.rs:17:63: replace \| with \^ in disassemble',
+    'isa/src/disasm\.rs:19:19: replace \| with \^ in disassemble',
+    'isa/src/disasm\.rs:20:21: replace \| with \^ in disassemble',
     'src/registers\.rs:77:35: replace \| with \^ in Registers::pc24',
     # The default `Bus::idle` has an empty body, so replacing the body with `()` changes nothing.
     'src/bus\.rs:32:9: replace Bus::idle with \(\)',
