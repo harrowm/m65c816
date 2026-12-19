@@ -3,7 +3,7 @@
 Cycle-accurate WDC 65C816 (and 65C802) CPU core in Rust, `no_std` (+alloc), no `unsafe`,
 optional `serde`, MIT OR Apache-2.0. The sequel to `~/m6502` (harrowm/m6502), whose
 `Model::Wdc65C816`/`Wdc65C802` say "use the m65c816 crate". Crate and repo name: `m65c816`
-(lower case, the owner's choice). **Built; on GitHub (harrowm/m65c816), released as v0.2.1 and published on crates.io (m65c816 0.2.1).** CI commits `badges/*.svg` to main, so `git pull --rebase` before pushing. See `plan.md` for the plan and the
+(lower case, the owner's choice). **Built; on GitHub (harrowm/m65c816), released as v0.2.5 and published on crates.io (m65c816 0.2.5).** CI commits `badges/*.svg` to main, so `git pull --rebase` before pushing. See `plan.md` for the plan and the
 decisions (section 9) and `README.md` for what is unsettled.
 
 ## Design
@@ -55,7 +55,13 @@ REQUIRE_TEST_DATA=1 cargo test --release --all-features   # 5.08M SingleStep cas
 # PeterLemon/SNES, fetched not committed: no licence) run on tests/common/snes.rs: a tiny SNES
 # (LoROM, WRAM, $4210 with open-bus bits, NMI each frame once $4200 bit 7 is set, VRAM text
 # capture). krom ROMs print PASS/FAIL on screen: a fail loops printing FAIL, a pass ends in jmp *;
-# the STP test needs a reset, done by the harness. tests/dormann.rs: Dormann's functional and
+# the STP test needs a reset, done by the harness.
+# tests/snes_op_timing.rs: SourMesen's op_timing_test ROM (prebuilt, fetched) on tests/common/snes_timing.rs, a
+# SNES host with a master clock (6/8/12 clocks a bus cycle by address, 6 internal, 40-clock refresh per line, H/V
+# counters). Checked against tests/snes_op_timing.expected (clocks worked out from the datasheet's cycle tables by
+# scripts/gen_op_timing_expected.py, NOT from our CPU; +-50 clocks) and tests/snes_op_timing.golden (exact
+# results; UPDATE_GOLDEN=1 rewrites). BRK/COP not modelled. The model assumes the 16-bit dirPtr holds $8000.
+# tests/dormann.rs: Dormann's functional and
 # interrupt tests in emulation mode (feedback register at $BFFC).
 OPCODE=a9 MODE=n LIMIT=200 VERBOSE=1 cargo test --release --test single_step -- --nocapture
 cargo clippy --all-targets --all-features -- -D warnings
@@ -92,7 +98,7 @@ Every source file but the generated `dispatch.rs` has been mutation-tested (`car
 - ABORT, NMI hijacking, 65C802 pin differences (see README).
 - Ideas: a first machine (CPU-only SNES harness, F256-like flat machine). An Apple IIGS emulator is a
   much bigger job (weeks); a separate repo depending on the published crate is the way.
-- A change to the README or CLAUDE.md reaches crates.io only with the next version (0.2.1 is current).
+- A change to the README or CLAUDE.md reaches crates.io only with the next version (0.2.5 is current).
 
 ## Working agreements with the owner
 

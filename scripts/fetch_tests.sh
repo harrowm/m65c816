@@ -7,6 +7,7 @@
 #   testdata/amb5l_ca65/   ca65 port of Klaus Dormann's / Bruce Clark's decimal test (we build the
 #                          65816 form; needs `brew install cc65`)
 #   testdata/krom-snes/    PeterLemon/SNES CPUTest/CPU: prebuilt SNES ROMs, one per instruction group
+#   testdata/snes-timing/  SourMesen/SnesTests op_timing_test: prebuilt SNES ROM (instruction timing)
 #   testdata/snes-tests/   gilyon/snes-tests (MIT): SNES CPU test ROM; we build cputest-full.sfc
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -51,6 +52,18 @@ if [ ! -d testdata/krom-snes/.git ]; then
 fi
 git -C testdata/krom-snes sparse-checkout set CPUTest/CPU
 git -C testdata/krom-snes pull --ff-only
+
+# SourMesen's op_timing_test: one prebuilt ROM that times every addressing mode with the PPU's
+# H/V counters (no licence stated: fetched, never committed; pinned to the commit tests/snes_op_timing.golden was made from).
+mkdir -p testdata/snes-timing
+curl -fsSL -o testdata/snes-timing/op_timing_test_v2.sfc \
+    https://raw.githubusercontent.com/SourMesen/SnesTests/634d6828f9dbd57020c7a05b9e6dd8c79a6f7c9a/op_timing_test/op_timing_test_v2.sfc
+# Its sources, only to regenerate tests/snes_op_timing.expected (scripts/gen_op_timing_expected.py).
+if [ ! -d testdata/snes-timing/SnesTests ]; then
+    mkdir -p testdata/snes-timing/SnesTests
+    curl -fsSL https://github.com/SourMesen/SnesTests/archive/634d6828f9dbd57020c7a05b9e6dd8c79a6f7c9a.tar.gz |
+        tar xz -C testdata/snes-timing/SnesTests --strip-components=1
+fi
 
 clone https://github.com/gilyon/snes-tests.git testdata/snes-tests
 # Build the full 65816 test ROM (needs Python 3 and ca65/ld65). The label file tells

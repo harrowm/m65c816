@@ -19,7 +19,7 @@ a cycle-accurate Apple IIGS emulator built on this core.
 * **Tested against the SingleStepTests 65816 suite**: 5.08 million cases covering all
   256 opcodes in emulation and native mode, checking registers, memory, every cycle's
   address and value, and the VDA, VPA, VPB, RWB and MLB pins. Also Bruce Clark's decimal
-  test, the 12 interrupt scenario runs from MesenCE's checklist (`tests/interrupt_scenarios.rs`), Klaus Dormann's 6502 functional and interrupt tests (in emulation mode), krom's (Peter Lemon's) 23 SNES CPU test ROMs (including `WAI`, `STP` and `BRK`), the `gilyon/snes-tests` `cputest` ROM, run on the `Ricoh5A22` (4,900 tests of every opcode and addressing mode,
+  test, the 12 interrupt scenario runs from MesenCE's checklist (`tests/interrupt_scenarios.rs`), Klaus Dormann's 6502 functional and interrupt tests (in emulation mode), krom's (Peter Lemon's) 23 SNES CPU test ROMs (including `WAI`, `STP` and `BRK`), SourMesen's `op_timing_test` ROM (1,678 instruction timings on a host with a master clock, 1,658 of them checked against clocks worked out from the datasheet's cycle tables, not from our CPU), the `gilyon/snes-tests` `cputest` ROM, run on the `Ricoh5A22` (4,900 tests of every opcode and addressing mode,
   run on a tiny SNES host), and hand-written tests for reset, IRQ, NMI, `BRK`, `WAI`, `STP`, `RDY`, block
   moves and interrupts, and the 65C802.
 * **`no_std`**, no `unsafe`, no required dependencies. Optional `serde` saves and restores

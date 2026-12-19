@@ -3,6 +3,7 @@
 // Helpers shared by the test suites.
 
 pub mod snes;
+pub mod snes_timing;
 
 /// A path under the downloaded test data: `testdata/` in the crate, or under the directory named
 /// by `M65C816_TESTDATA`. The override lets the scratch copies `cargo mutants` makes share one
