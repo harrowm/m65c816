@@ -11,6 +11,9 @@ A cycle-accurate WDC 65C816 and 65C802 core for emulators, in Rust. The sequel t
 
 **See it in use:** [`apple2gs-rs`](https://crates.io/crates/apple2gs-rs) ([source](https://github.com/harrowm/apple2gs-rs)),
 a cycle-accurate Apple IIGS emulator built on this core.
+[`snes-rs`](https://crates.io/crates/snes-rs) ([source](https://github.com/harrowm/snes-rs)), a
+Super Nintendo emulator, uses this crate twice: `Cpu<Ricoh5A22>` for the main processor and again
+for the SA-1 coprocessor in cartridges that have one.
 
 * **Every bus access, in order.** The core makes the same reads and writes as the real
   chip, including the internal cycles in which the chip uses no bus. Each access is one
@@ -95,7 +98,8 @@ run time.
 | SA-1 | SNES cartridge coprocessor | `Cpu<Ricoh5A22>` (the same core as far as we know). Its NMI and IRQ vectors come from SA-1 registers, not memory: return them from `Bus::read_vector`. |
 | Second-source 65C816s (GTE, VLSI...) | 1980s-90s parts | `Cpu<W65C816>`. We know of no software-visible difference, but have not checked. |
 
-**The one difference we model between the WDC chip and the 5A22.** In emulation mode, with the
+**Differences we model between the WDC chip and the 5A22.** First, `WDM`: the 5A22 reads its
+signature byte as an operand byte, the WDC chip has an internal cycle there. Second, in emulation mode, with the
 low byte of D not zero, a `(dp,X)` instruction reads its pointer's high byte one byte above the
 low byte *within the page* on the 5A22, and at the next address on the WDC chip. With
 D=$011A, X=$EE and `lda ($F7,X)`, the low byte is at $02FF: the 5A22 reads the high byte at
@@ -138,9 +142,11 @@ the WDC datasheet and the ares core, and are marked as such here.
   `Cpu<W65C816>` passes every case; `Cpu<Ricoh5A22>` differs from it in 264 of the 80,000
   emulation-mode `(dp,X)` cases (the pointer's low byte at an address ending in $FF), which
   `tests/single_step.rs` skips for that chip. MesenCE's harness excludes the same 264.
-* **`WDM`**: the SingleStep data has an internal cycle for the second byte; ares and MesenCE
-  fetch it as an operand byte. We follow the data. It changes only which cycle kind a slow
-  memory sees.
+* **`WDM`**: the SingleStep data has an internal cycle for the second byte; ares, MesenCE and
+  AccuracySNES (test `A5.S17`, which measures cost in master clocks) have an operand read. We
+  follow the data for `Cpu<W65C816>` and `Cpu<W65C802>`, and the operand read for
+  `Cpu<Ricoh5A22>` (which `tests/single_step.rs` skips for those 20,000 cases). It changes only
+  which cycle kind a slow memory sees.
 * **`WAI` wake-up latency**: ares spends one more internal cycle between the interrupt line
   and the interrupt entry (or the next instruction); we do not. Nothing in the data or the
   datasheet fixes it.

@@ -19,6 +19,11 @@ pub trait Variant: sealed::Sealed + Copy + core::fmt::Debug + Default + 'static 
     /// WDC chip, and the SingleStepTests data)?
     #[doc(hidden)]
     const DP_X_INDIRECT_PAGE_WRAP: bool = false;
+    /// Is `WDM`'s signature byte read as an operand byte (VPA; the Ricoh 5A22, per
+    /// AccuracySNES and ares) or is the cycle internal (the SingleStepTests data)? It
+    /// changes only the cycle kind a slow memory sees.
+    #[doc(hidden)]
+    const WDM_READS_OPERAND: bool = false;
 }
 
 /// The WDC W65C816S: 24 address lines (16 MiB).
@@ -37,6 +42,10 @@ pub struct W65C802;
 /// a `(dp,X)` pointer is read one byte above the low byte *within the page*, where the WDC
 /// chip reads the next address. The SNES test ROMs (`cputest`, built for the real console)
 /// expect the former; Bruce Clark's description and the SingleStepTests data have the latter.
+///
+/// `WDM` also differs: the 5A22 reads its signature byte as an operand byte (AccuracySNES
+/// `A5.S17` measures it against the manufacturer's tables), where the SingleStepTests data
+/// has an internal cycle, which the WDC chip follows here.
 ///
 /// That the two are different *chips*, and not one source being wrong, is our inference.
 /// Use this for a SNES (and its SA-1, which has the same core).
@@ -61,4 +70,5 @@ impl Variant for Ricoh5A22 {
     const MODEL: Model = Model::Ricoh5A22;
     const ADDRESS_MASK: u32 = 0xFF_FFFF;
     const DP_X_INDIRECT_PAGE_WRAP: bool = true;
+    const WDM_READS_OPERAND: bool = true;
 }

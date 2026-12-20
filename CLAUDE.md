@@ -37,7 +37,7 @@ decisions (section 9) and `README.md` for what is unsettled.
   address (Clark section 5.11, and the SingleStep data: no skips); the Ricoh 5A22 wraps it within
   the page (`Ea::PageWrap`, `Variant::DP_X_INDIRECT_PAGE_WRAP`; the cputest ROM, ares and MesenCE
   need it). That this is a chip difference is our INFERENCE. `Cpu<Ricoh5A22>` is used for the
-  SNES ROM tests and skips 264 data cases in `tests/single_step.rs` (`known_disagreement`).
+  SNES ROM tests and skips 264 data cases plus all 20,000 WDM cases (the 5A22 reads WDM's signature byte as an operand, `Variant::WDM_READS_OPERAND`; issue #3, AccuracySNES A5.S17) in `tests/single_step.rs` (`known_disagreement`).
   Do NOT report the data as wrong upstream: it matches Clark (upstream issue #3 is a different
   case, DL = 0, already fixed).
 - Interrupt behaviour not covered by data (reset, IRQ/NMI, WAI/STP, RDY, branch polling,
@@ -98,7 +98,7 @@ Every source file but the generated `dispatch.rs` has been mutation-tested (`car
 - ABORT, NMI hijacking, 65C802 pin differences (see README).
 - Ideas: a first machine (CPU-only SNES harness, F256-like flat machine). An Apple IIGS emulator is a
   much bigger job (weeks); a separate repo depending on the published crate is the way.
-- A change to the README or CLAUDE.md reaches crates.io only with the next version (0.2.5 is current).
+- A change to the README or CLAUDE.md reaches crates.io only with the next version (0.2.5 is the published one; 0.2.6 is prepared, unpublished).
 
 ## Working agreements with the owner
 

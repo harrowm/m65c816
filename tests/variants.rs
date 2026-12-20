@@ -83,3 +83,43 @@ fn any_cpu_gives_access_to_its_registers_and_cycle_count() {
         assert_eq!(cpu.cycles(), 9, "{model}: a NOP takes 2 more");
     }
 }
+
+/// Kinds of bus cycle `WDM` makes: the 5A22 reads its signature byte as an operand (VPA, as
+/// AccuracySNES A5.S17 measures); the WDC chip has an internal cycle, as the SingleStep data.
+#[derive(Default)]
+struct Kinds(Vec<&'static str>);
+
+impl m65c816::Bus for Kinds {
+    fn read(&mut self, _: u32) -> u8 {
+        self.0.push("read");
+        0x42
+    }
+    fn read_opcode(&mut self, _: u32) -> u8 {
+        self.0.push("opcode");
+        0x42
+    }
+    fn read_program(&mut self, _: u32) -> u8 {
+        self.0.push("operand");
+        0x42
+    }
+    fn write(&mut self, _: u32, _: u8) {}
+    fn idle(&mut self, _: u32) {
+        self.0.push("idle");
+    }
+}
+
+fn wdm_cycles<V: Variant>() -> Vec<&'static str> {
+    let mut bus = Kinds::default();
+    let mut cpu = Cpu::<V>::default();
+    cpu.regs.pc = 0x0200;
+    bus.0.clear();
+    cpu.step(&mut bus);
+    bus.0
+}
+
+#[test]
+fn wdm_signature_byte_is_an_operand_read_on_the_ricoh_5a22_only() {
+    assert_eq!(wdm_cycles::<Ricoh5A22>(), ["opcode", "operand"]);
+    assert_eq!(wdm_cycles::<W65C816>(), ["opcode", "idle"]);
+    assert_eq!(wdm_cycles::<W65C802>(), ["opcode", "idle"]);
+}

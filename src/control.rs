@@ -195,9 +195,15 @@ impl<V: Variant> Cpu<V> {
         Ea::Bank(0, self.regs.d.wrapping_add(dp))
     }
 
-    /// `WDM`: the second byte is not read; an internal cycle at its address.
+    /// `WDM`: on the WDC chip the second byte is not read (an internal cycle at its
+    /// address, as the SingleStepTests data has it); on the Ricoh 5A22 it is read as an
+    /// operand byte (`Variant::WDM_READS_OPERAND`).
     #[inline(always)]
     pub(super) fn wdm(&mut self, bus: &mut impl Bus) {
+        if V::WDM_READS_OPERAND {
+            self.fetch_last(bus);
+            return;
+        }
         self.poll(bus);
         let addr = self.regs.pc24();
         self.regs.pc = self.regs.pc.wrapping_add(1);

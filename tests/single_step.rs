@@ -120,6 +120,10 @@ fn is_block_move(opcode: u8) -> bool {
 /// pointer's low byte is at an address ending in $FF. The ROM says the high byte
 /// is read from the same page ($xx00); the data says from the next ($xy00).
 fn known_disagreement(opcode: u8, initial: &State) -> bool {
+    // WDM: the 5A22 reads the signature byte as an operand (AccuracySNES A5.S17).
+    if opcode == 0x42 {
+        return true;
+    }
     let is_dp_x_indirect = matches!(
         opcode,
         0x01 | 0x21 | 0x41 | 0x61 | 0x81 | 0xA1 | 0xC1 | 0xE1
@@ -358,7 +362,7 @@ fn single_step_65816() {
     );
 }
 
-/// The Ricoh 5A22 differs from the data in the 264 `(dp,X)` cases (see `known_disagreement`)
+/// The Ricoh 5A22 differs from the data in the 264 `(dp,X)` cases and all 20,000 `WDM` cases (see `known_disagreement`)
 /// and passes all the rest.
 #[test]
 fn single_step_ricoh_5a22() {
@@ -368,7 +372,7 @@ fn single_step_ricoh_5a22() {
     let skipped = SKIPPED.load(Ordering::Relaxed);
     let limited = std::env::var_os("LIMIT").is_some() || std::env::var_os("OPCODE").is_some();
     assert!(
-        limited || skipped == 264,
-        "{skipped} cases skipped; MesenCE's harness excludes 264"
+        limited || skipped == 264 + 20_000,
+        "{skipped} cases skipped: 264 (dp,X) (MesenCE excludes the same) and 20,000 WDM"
     );
 }
