@@ -97,8 +97,8 @@ Every source file but the generated `dispatch.rs` has been mutation-tested (`car
 ## Not done yet
 
 - ABORT, NMI hijacking, 65C802 pin differences (see README).
-- Ideas: a first machine (CPU-only SNES harness, F256-like flat machine). An Apple IIGS emulator is a
-  much bigger job (weeks); a separate repo depending on the published crate is the way.
+- First machines exist as separate repos on the published crate: `apple2gs-rs` (published) and `snes-rs` (close to
+  publishing; main CPU and SA-1 both `Cpu<Ricoh5A22>`). Nothing left to do here.
 - A change to the README or CLAUDE.md reaches crates.io only with the next version (0.2.6 is current).
 
 ## Working agreements with the owner
