@@ -3,7 +3,7 @@
 Cycle-accurate WDC 65C816 (and 65C802) CPU core in Rust, `no_std` (+alloc), no `unsafe`,
 optional `serde`, MIT OR Apache-2.0. The sequel to `~/m6502` (harrowm/m6502), whose
 `Model::Wdc65C816`/`Wdc65C802` say "use the m65c816 crate". Crate and repo name: `m65c816`
-(lower case, the owner's choice). **Built; on GitHub (harrowm/m65c816), released as v0.2.5 and published on crates.io (m65c816 0.2.5).** CI commits `badges/*.svg` to main, so `git pull --rebase` before pushing. See `plan.md` for the plan and the
+(lower case, the owner's choice). **Built; on GitHub (harrowm/m65c816), released as v0.2.6 and published on crates.io (m65c816 0.2.6).** CI commits `badges/*.svg` to main, so `git pull --rebase` before pushing. See `plan.md` for the plan and the
 decisions (section 9) and `README.md` for what is unsettled.
 
 ## Design
@@ -98,7 +98,7 @@ Every source file but the generated `dispatch.rs` has been mutation-tested (`car
 - ABORT, NMI hijacking, 65C802 pin differences (see README).
 - Ideas: a first machine (CPU-only SNES harness, F256-like flat machine). An Apple IIGS emulator is a
   much bigger job (weeks); a separate repo depending on the published crate is the way.
-- A change to the README or CLAUDE.md reaches crates.io only with the next version (0.2.5 is the published one; 0.2.6 is prepared, unpublished).
+- A change to the README or CLAUDE.md reaches crates.io only with the next version (0.2.6 is current).
 
 ## Working agreements with the owner
 
