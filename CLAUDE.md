@@ -83,6 +83,7 @@ Every source file but the generated `dispatch.rs` has been mutation-tested (`car
   round-robin, the whole suite in release mode, SingleStep data from the CI cache via a `prepare` job).
   Inputs: `files` (default: all but dispatch.rs) and `jobs` (mutants per 4-core runner, default 3;
   `-j 1` 134 min, `-j 3` 102 min, `-j 4` not tried). Before a release, or with `files` after editing one.
+- Results: `gh run download <id> --dir <new empty dir>`, then `*/missed.txt`. Last good run: actions/runs/47111440956.
 - A clean run reports 0 missed and the Report job is green. A new miss is a real gap (write a test, and
   check it fails against the mutant) or an equivalent mutant (add its exact name to
   `.cargo/mutants.toml`, 50 entries with reasons; refresh line:col if code above one moves).
@@ -108,9 +109,9 @@ Every source file but the generated `dispatch.rs` has been mutation-tested (`car
 - Commit messages end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`; use
   `git commit -F file`. They/them for people with unstated pronouns. Document decisions made
   while the owner is away.
-- Don't run heavy benchmarks without a heads-up; keep README text short and plain.
+- Don't run heavy benchmarks without a heads-up; keep README text short and plain, with a runnable example; show unsettled facts as a small table (options, what we chose). Say when a source could not be read (e.g. a site that refuses automated fetches) instead of working around it.
 - The owner's Mac runs other jobs overnight (the disk once filled to 100%): put heavy runs on GitHub
   Actions, and never stop or kill a process that is not yours (the m6502 session runs its own
-  cargo-mutants here). To pause your own run, `kill -STOP` its process tree, not everything named rustc.
-- When asked for progress every N minutes, use a Monitor (it expires after 30 minutes: re-arm it).
+  cargo-mutants here). To pause your own run, `kill -STOP` its process tree, not everything named rustc. When a run stalls, check `df -h /System/Volumes/Data` and `uptime`; do not delete their files, wait or ask.
+- When asked for progress every N minutes, use a Monitor (it expires after 30 minutes: re-arm it); keep each update to one or two lines with real numbers, and say plainly when nothing has changed.
 - m6502 already has generated opcode dispatch (its 0.4.1, 1.3x to 1.6x faster): nothing to do there.
